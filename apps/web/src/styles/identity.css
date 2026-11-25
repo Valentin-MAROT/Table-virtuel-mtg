@@ -578,6 +578,21 @@
 .paper-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='7' viewBox='0 0 11 7'%3E%3Cpath d='M1 1l4.5 4.5L10 1' fill='none' stroke='%235c5647' stroke-width='1.6' stroke-linecap='square'/%3E%3C/svg%3E");
 }
+/*
+ * La liste déroulante d'un champ papier est dessinée par le navigateur, selon
+ * le `color-scheme` de la page — sombre partout ici. Ses options héritaient
+ * pourtant l'encre du papier : texte presque noir sur fond noir, illisible
+ * hors de l'option survolée. Le champ papier se déclare donc clair, et ses
+ * options portent explicitement le papier et l'encre, pour les navigateurs
+ * qui dessinent la liste sans tenir compte du `color-scheme` du champ.
+ */
+.paper-select {
+  color-scheme: light;
+}
+.paper-select option {
+  background-color: var(--site-paper);
+  color: var(--site-ink);
+}
 
 /**
  * Une case à cocher dessinée : le carré prend l'encre quand il est coché, comme
