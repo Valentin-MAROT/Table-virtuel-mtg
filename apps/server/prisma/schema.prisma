@@ -578,12 +578,32 @@ model GameRoom {
   seats   GameSeat[]
   logs    GameLog[]
   replays GameReplay[]
+  savedState GameRoomState?
 
   @@index([lastActivityAt])
   @@index([status])
   // `lastActivityAt` est déjà indexé, mais ce n'est pas la même question :
   // « quelles tables ont été ouvertes récemment » se trie sur `createdAt`.
   @@index([createdAt])
+}
+
+/// L'état d'une partie en cours, pour qu'elle survive à un redémarrage du
+/// serveur (`apps/server/src/game/persist.ts`).
+///
+/// Une ligne par table vivante, réécrite au plus toutes les deux secondes
+/// pendant le jeu, et effacée quand la table est close ou abandonnée. `payload`
+/// est le JSON compressé (gzip) ; une ligne dont `format` n'est pas celui du
+/// code en service n'est pas relue — la table repart vide.
+model GameRoomState {
+  roomId    String   @id
+  format    Int
+  seq       Int
+  payload   Bytes
+  updatedAt DateTime @updatedAt
+
+  room GameRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@index([updatedAt])
 }
 
 model GameSeat {

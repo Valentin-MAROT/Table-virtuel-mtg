@@ -77,6 +77,11 @@ export function registerWebSocket(app: FastifyInstance): void {
 
   app.addHook('onClose', async () => {
     clearInterval(heartbeat);
+    // `wss.close()` ne ferme pas les sockets ouverts, et le serveur HTTP
+    // attend qu'ils le soient : l'arrêt traînait jusqu'au SIGKILL de Docker.
+    // Les parties sont déjà sauvegardées à ce stade (`index.ts`) ; les clients
+    // se reconnectent d'eux-mêmes au serveur suivant.
+    for (const client of wss.clients) client.terminate();
     wss.close();
   });
 }

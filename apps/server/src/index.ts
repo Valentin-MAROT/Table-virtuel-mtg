@@ -5,7 +5,9 @@ import { prepareDatabase } from './lib/bootstrap.js';
 import { backfillTokenFlags, cardCount, ingestCards } from './cards/ingest.js';
 import { pruneSessions } from './auth/session.js';
 import { authAttempts } from './lib/throttle.js';
-import { sweepRooms } from './game/registry.js';
+import { saveAllRooms, sweepRooms } from './game/registry.js';
+import { drainStateWrites, setSavedRoomsLogger } from './game/saved-rooms.js';
+import { drainReplayWrites } from './replay/store.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -62,12 +64,31 @@ async function main(): Promise<void> {
   maintenance.unref();
 
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
+  setSavedRoomsLogger((msg) => app.log.warn(msg));
 
   const shutdown = (signal: string): void => {
     void (async () => {
       app.log.info(`${signal} reçu, arrêt en cours.`);
       clearInterval(maintenance);
+      /*
+       * Les parties en cours d'abord, sockets encore ouverts : l'état
+       * sauvegardé est celui que les joueurs avaient sous les yeux. Docker
+       * laisse dix secondes avant de tuer ; une base qui ne répond pas ne doit
+       * pas les consommer toutes, d'où le plafond.
+       */
+      const t0 = Date.now();
+      const count = saveAllRooms();
+      const drained = await Promise.race([
+        Promise.all([drainStateWrites(), drainReplayWrites()]).then(() => true),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 5_000).unref()),
+      ]);
+      app.log.info(
+        drained
+          ? `${count} table(s) sauvegardée(s) en ${Date.now() - t0} ms.`
+          : `${count} table(s) : sauvegarde inachevée après ${Date.now() - t0} ms.`,
+      );
       await app.close();
+      app.log.info(`Serveur fermé en ${Date.now() - t0} ms.`);
       await disconnect();
       process.exit(0);
     })();

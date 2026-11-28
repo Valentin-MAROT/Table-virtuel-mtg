@@ -44,6 +44,12 @@ export interface ReplaySink {
     startSeq: number,
     stats: { lastSeq: number; eventCount: number; bytes: number; truncated: boolean; reason: string },
   ) => void;
+  /**
+   * Reprise après redémarrage : efface les pas postérieurs à `upToSeq`, écrits
+   * après la dernière sauvegarde de l'état et donc d'une partie qui n'a plus
+   * eu lieu. Optionnel : un puits qui ne l'offre pas n'a rien à effacer.
+   */
+  resume?: (roomId: string, startSeq: number, upToSeq: number) => void;
 }
 
 /** Les vues de cartes citées par un event, quel qu'il soit. */
@@ -142,10 +148,28 @@ export class ReplayRecorder {
     private readonly roomId: string,
     readonly startSeq: number,
     private readonly sink: ReplaySink,
-    state: GameState,
+    state: GameState | null,
   ) {
     this.lastSeq = startSeq;
-    this.sink.open(roomId, startSeq, dumpState(state));
+    if (state) this.sink.open(roomId, startSeq, dumpState(state));
+  }
+
+  /**
+   * Reprend un enregistrement ouvert avant un redémarrage, au pas où l'état a
+   * été sauvegardé (`Room.saveNow`). Rien n'est rouvert : le replay continue.
+   */
+  static resume(
+    roomId: string,
+    sink: ReplaySink,
+    progress: { startSeq: number; eventCount: number; bytes: number; truncated: boolean; lastSeq: number },
+  ): ReplayRecorder {
+    const recorder = new ReplayRecorder(roomId, progress.startSeq, sink, null);
+    recorder.count = progress.eventCount;
+    recorder.bytes = progress.bytes;
+    recorder.truncated = progress.truncated;
+    recorder.lastSeq = progress.lastSeq;
+    sink.resume?.(roomId, progress.startSeq, progress.lastSeq);
+    return recorder;
   }
 
   get isClosed(): boolean {

@@ -50,6 +50,7 @@ import {
 import { reconcileTopReveals } from './topReveal.js';
 import { clearIdentities, dealIdentities, playerLost } from './treachery.js';
 import { ReplayRecorder, frameOf, type ReplaySink } from '../replay/recorder.js';
+import { decodeRoom, encodeRoom } from './persist.js';
 import { TokenBucket } from '../lib/throttle.js';
 import type { DeckPrintingChange } from '../decks/printing-sync.js';
 
@@ -104,7 +105,40 @@ export interface RoomHooks {
    * que la base ne puisse jamais faire échouer une action de jeu.
    */
   syncDeckPrinting?: (change: DeckPrintingChange) => void;
+  /**
+   * Sauvegarde de l'état encodé (`persist.ts`), pour survivre à un redémarrage.
+   *
+   * Absent = rien n'est sauvegardé, comme dans tous les tests qui n'en parlent
+   * pas. Même contrat que les autres hooks : tire et oublie, ne lève jamais.
+   */
+  saveState?: (roomId: string, seq: Seq, payload: Buffer) => void;
+  /** Effacement de la sauvegarde : la table est close, il n'y a rien à reprendre. */
+  dropState?: (roomId: string) => void;
 }
+
+/**
+ * Délai de sauvegarde après une modification. C'est un **plafond de cadence**
+ * et non un anti-rebond : la première modification arme la minuterie, les
+ * suivantes ne la repoussent pas — sans quoi une partie active ne serait
+ * jamais sauvegardée. Une panne brutale perd au plus ces deux secondes.
+ */
+const SAVE_DELAY_MS = 2_000;
+
+/**
+ * Saut de `seq` à la relecture d'une sauvegarde.
+ *
+ * Entre la dernière sauvegarde et la mort du processus, des events ont pu
+ * partir vers les clients : une pioche faite dans les deux dernières secondes,
+ * les déconnexions de l'arrêt. Ils appartiennent à une suite que la relecture
+ * efface. Sans saut, un client qui les a reçus présenterait un `sinceSeq` que
+ * la room relue a réattribué à d'autres events, recevrait un delta à partir de
+ * là, et garderait sa carte fantôme en main. Le saut met tous ces `seq` derrière
+ * le tampon : `deltaFor` ne peut que répondre par un snapshot complet. Il doit
+ * dépasser le nombre d'events de deux secondes de jeu — un lancement en
+ * Treachery à huit en émet près d'un millier d'un coup ; la marge est large.
+ * Le replay et le client n'exigent que des `seq` croissants, pas contigus.
+ */
+export const SEQ_JUMP_ON_REVIVE = 100_000;
 
 /**
  * Actions qui ne s'annulent pas, et comment les nommer dans un refus.
@@ -203,6 +237,7 @@ export class Room {
    * d'écrire sur la route suivante.
    */
   private recorder: ReplayRecorder | null = null;
+  private saveTimer: NodeJS.Timeout | null = null;
 
   constructor(
     roomId: string,
@@ -232,6 +267,82 @@ export class Room {
       createdAt: Date.now(),
       lastActivityAt: Date.now(),
     };
+  }
+
+  /**
+   * Reconstruit une room depuis sa sauvegarde. Lève si elle n'est pas
+   * relisible (`SaveFormatError`, ou JSON abîmé) : l'appelant repart alors
+   * d'une table vide.
+   *
+   * L'enregistrement du replay reprend au pas sauvegardé, dans le même
+   * replay : une partie interrompue par un redémarrage reste **une** partie.
+   */
+  static revive(
+    roomId: string,
+    code: string,
+    mode: GameMode,
+    payload: Buffer,
+    rng: RandomSource = cryptoRandom,
+    hooks: RoomHooks = {},
+  ): Room {
+    const { state, replay } = decodeRoom(payload);
+    const room = new Room(roomId, code, mode, rng, hooks);
+    Object.assign(room.state, state, { roomId, code });
+    room.state.seq += SEQ_JUMP_ON_REVIVE;
+    if (replay && hooks.replaySink) {
+      try {
+        room.recorder = ReplayRecorder.resume(roomId, hooks.replaySink, replay);
+      } catch {
+        room.recorder = null;
+      }
+    }
+    return room;
+  }
+
+  /**
+   * Sauvegarde tout de suite, sans attendre la minuterie. Appelé à l'arrêt du
+   * serveur ; ne lève jamais.
+   *
+   * Le replay est vidé **avant** que l'état soit photographié : tout pas
+   * antérieur à la sauvegarde est alors parti vers la base, et tout morceau
+   * de replay écrit plus tard ne contient que des pas postérieurs — ceux que
+   * `ReplayRecorder.resume` efface si la sauvegarde suivante n'a jamais eu
+   * lieu. Le replay et l'état restent ainsi d'accord sur le dernier pas.
+   */
+  saveNow(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    const save = this.hooks.saveState;
+    if (!save) return;
+    if (this.state.closed) {
+      this.hooks.dropState?.(this.state.roomId);
+      return;
+    }
+    try {
+      const recorder = this.recorder && !this.recorder.isClosed ? this.recorder : null;
+      recorder?.flush();
+      const progress = recorder ? { startSeq: recorder.startSeq, ...recorder.stats } : null;
+      save(this.state.roomId, this.state.seq, encodeRoom(this.state, progress));
+    } catch {
+      // Une sauvegarde manquée fait perdre un redémarrage, jamais une partie.
+    }
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer || !this.hooks.saveState) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, SAVE_DELAY_MS);
+    this.saveTimer.unref();
+  }
+
+  /** Arrête la minuterie de sauvegarde (room libérée). */
+  dispose(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
   }
 
   get isEmpty(): boolean {
@@ -624,6 +735,8 @@ export class Room {
         log: { text: `${closer?.displayName ?? "l'hôte"} a clos la table`, cardIds: [] },
       },
     ]);
+    // Une table close n'a rien à reprendre : sa sauvegarde part tout de suite.
+    this.saveNow();
   }
 
   private summarize(seat: SeatState) {
@@ -1427,6 +1540,7 @@ export class Room {
    */
   commit(actor: SeatId | null, emissions: Emission[]): Seq | null {
     if (emissions.length === 0) return null;
+    this.scheduleSave();
     let last: Seq | null = null;
 
     for (const emission of emissions) {

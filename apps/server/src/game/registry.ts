@@ -7,8 +7,9 @@
  */
 import { GAME_MODES, type GameMode, type LogEntry } from '@mtg/shared';
 import { prisma } from '../db.js';
-import { Room } from './room.js';
+import { Room, type RoomHooks } from './room.js';
 import { closeAbandonedReplays, prismaReplaySink } from '../replay/store.js';
+import { closeStaleSavedRooms, dropRoomState, loadRoomState, saveRoomState } from './saved-rooms.js';
 import { reportPrintingToDeck } from '../decks/printing-sync.js';
 import type { CardData } from './state.js';
 
@@ -93,14 +94,45 @@ async function loadRoom(code: string): Promise<Room | null> {
   const arrived = rooms.get(code);
   if (arrived) return arrived;
 
-  const room = new Room(record.id, record.code, supportedMode(record.gameMode), undefined, {
+  const hooks: RoomHooks = {
     persistLog: (roomId, entries) => void persistLog(roomId, entries),
     lookupCard,
     replaySink: prismaReplaySink,
     // Le choix d'impression fait en partie survit à la partie : il redescend
     // sur le deck du compte. Sans attente ni exception qui remonte.
     syncDeckPrinting: reportPrintingToDeck,
-  });
+    saveState: saveRoomState,
+    dropState: dropRoomState,
+  };
+  const mode = supportedMode(record.gameMode);
+
+  /*
+   * **Une partie interrompue par un redémarrage reprend où elle en était.**
+   * Les joueurs se reconnectent seuls : leur client présente son jeton de
+   * siège et reçoit un snapshot complet (`deltaFor` ne peut rien rejouer d'un
+   * processus mort). Une sauvegarde illisible — format d'une autre version,
+   * données abîmées — n'est pas une panne : la table repart vide, comme
+   * avant que la persistance existe.
+   */
+  let room: Room | null = null;
+  if (record.status !== 'ENDED') {
+    const saved = await loadRoomState(record.id).catch(() => null);
+    if (saved) {
+      try {
+        room = Room.revive(record.id, record.code, mode, saved, undefined, hooks);
+      } catch (err) {
+        console.error(`Table ${code} : sauvegarde illisible (${(err as Error).message}) ; elle repart vide.`);
+        dropRoomState(record.id);
+      }
+    }
+  } else {
+    dropRoomState(record.id);
+  }
+  // Une autre voie a pu poser la table pendant la lecture de la sauvegarde.
+  const raced = rooms.get(code);
+  if (raced) return raced;
+
+  room ??= new Room(record.id, record.code, mode, undefined, hooks);
   // Une table close ne se rouvre pas en la rechargeant depuis la base : sans
   // cela, il suffisait de recharger la page pour ressusciter une room close et
   // s'y rasseoir comme si de rien n'était.
@@ -110,6 +142,15 @@ async function loadRoom(code: string): Promise<Room | null> {
   }
   rooms.set(code, room);
   return room;
+}
+
+/**
+ * Sauvegarde toutes les tables vivantes et attend que la base l'ait reçu.
+ * Appelé à l'arrêt du serveur, avant de fermer les sockets.
+ */
+export function saveAllRooms(): number {
+  for (const room of rooms.values()) room.saveNow();
+  return rooms.size;
 }
 
 /**
@@ -133,6 +174,8 @@ export function sweepRooms(log: { info: (msg: string) => void }): void {
     room.sweepLooks();
     if (room.isEmpty && room.idleMs > ROOM_IDLE_MS) {
       rooms.delete(code);
+      room.dispose();
+      dropRoomState(room.state.roomId);
       log.info(`Room ${code} libérée après inactivité.`);
       /*
        * **Une table abandonnée passe à `ENDED` — et son replay se referme avec
@@ -157,7 +200,16 @@ export function sweepRooms(log: { info: (msg: string) => void }): void {
    * mémoire — typiquement celles qu'un redémarrage du serveur a emportées en
    * pleine partie. Personne ne viendra jamais émettre leur `GAME_ENDED`.
    */
-  void closeAbandonedReplays(ROOM_IDLE_MS, (code) => rooms.has(code)).catch(() => undefined);
+  //
+  // Les sauvegardes d'abord : une table qu'un redémarrage a interrompue et dont
+  // la sauvegarde est encore fraîche n'est pas abandonnée — ses joueurs peuvent
+  // revenir, et son replay doit rester ouvert pour eux (`closeAbandonedReplays`
+  // l'épargne tant que la sauvegarde existe). Passé le délai, la sauvegarde
+  // part, la table est close, et le replay suit au même passage.
+  void (async () => {
+    await closeStaleSavedRooms(ROOM_IDLE_MS, (code) => rooms.has(code));
+    await closeAbandonedReplays(ROOM_IDLE_MS, (code) => rooms.has(code));
+  })().catch(() => undefined);
 }
 
 export function liveRoomCount(): number {

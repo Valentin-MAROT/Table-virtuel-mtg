@@ -1558,6 +1558,27 @@ Le snapshot d'une connexion **sans siège** ne contient ni carte, ni compte de
 zone, ni étiquette, ni journal : seulement la room, ses sièges et le tour. C'est
 l'application littérale de la §13.4.
 
+#### Après un redémarrage du serveur
+
+Une room vivante est sauvegardée en base (`GameRoomState`,
+`apps/server/src/game/persist.ts`) au plus deux secondes après chaque
+modification, et une dernière fois à l'arrêt du processus. Au premier
+`hello` qui la demande, elle est relue : les sièges reviennent déconnectés,
+et chacun reprend le sien en présentant son `seatToken`, comme après une
+coupure ordinaire.
+
+Le tampon de resynchronisation, lui, ne survit pas. Et les events partis entre
+la dernière sauvegarde et la mort du processus appartiennent à une suite que la
+relecture efface : un client qui les a reçus porte des `seq` que la room relue
+va réattribuer à d'autres events. La relecture **fait donc sauter `seq` de
+`SEQ_JUMP_ON_REVIVE` (100 000)** : tout `sinceSeq` d'avant le redémarrage tombe
+sous le tampon, et la réponse est un snapshot complet, jamais un delta. La
+séquence reste croissante ; elle n'est pas contiguë à travers un redémarrage,
+ce que ni le client (§8.1, trou → `resync`) ni le replay n'exigent.
+
+Une sauvegarde au format d'une autre version (`SAVE_FORMAT`) ou illisible
+n'est pas relue : la table repart vide, comme avant la persistance.
+
 ### 8.2 Keepalive
 
 `ping`/`pong` applicatifs toutes les 15 s, en plus du ping WebSocket. Trois pongs
@@ -1871,3 +1892,4 @@ pas, la carte reste lisible par son texte.
 | 12 | 2026-09-19 | **« Découvrir sans N » : le critère d'arrêt peut être un type** (§6.4). Les cartes qui révèlent jusqu'à une créature, un artefact ou un Dragon demandent la séquence de la cascade au mot comparé près : `CASCADE` est donc **étendu** plutôt que doublé. `manaValue`/`compare` deviennent facultatifs l'un par l'autre avec le nouveau `criterion` (`TYPE` / `SUBTYPE` / `PERMANENT`), et `intentSchema` tient la contrainte croisée — un critère, jamais deux ni aucun — là où vit déjà celle de `CREATE_TOKEN`. La comparaison se fait sur la **ligne de type**, ses deux faces comprises, et le saut automatique des terrains ne s'applique pas à ce critère. `CARD_TYPES` (`@mtg/shared`) porte la liste des types et leur permanence, une seule fois pour le client et le serveur ; `value` reste une chaîne libre, pour qu'un mot hors liste soit comparé plutôt que refusé. Nouveau `rest` (`LIBRARY_BOTTOM` / `GRAVEYARD` / `HAND`), **obligatoire avec `criterion` et refusé sans lui** : ces cartes-là ne sont pas unanimes sur le sort du reste, et un défaut aurait conclu à la place du joueur (§1.1). Le retour en bibliothèque garde la réattribution d'identifiants (§2.1) ; le cimetière et la main sont des déplacements ordinaires, ancrés seulement quand la zone d'arrivée est publique. **Champs facultatifs et ajoutés : `PROTOCOL_VERSION` reste à 3** (§11), comme pour `CASCADE` et `PROLIFERATE` — un client ancien ne les émet jamais, et client et serveur sont déployés ensemble. |
 | 3 | 2026-09-15 | Durcissement : `CARD_HIDDEN` à l'entrée en bibliothèque (§2.1), gardes de `MOVE_CARDS` et d'`ATTACH` (§6.1), `copyOf` restreint au champ de bataille (§6.3), verrou de zone et `sortIndex` brassé des `LOOK` (§6.4), `REVEAL_HAND` comme droit de zone (§6.5), `START_GAME` et `SIT_DOWN` durcis (§6.8), cas de bascule du delta et snapshot sans siège (§8.1), fermeture de l'annulation (§9), critères §12.6 et §12.7 |
 | 13 | 2026-11-11 | **Mode Treachery** (§15) : identités secrètes distribuées au lancement, intent `UNVEIL`, events `TREACHERY_SETUP` et `IDENTITY_SHOWN`, champs facultatifs `Snapshot.treachery` et `GAME_ENDED.team`, victoire par équipe. Plafond de sièges porté par le mode (§11) : quatre, huit en Treachery. `PROTOCOL_VERSION` inchangé — rien de tout cela n'existe hors d'une table Treachery (`core.ts`). |
+| 14 | 2026-11-28 | **Reprise après redémarrage du serveur** (§8.1) : sauvegarde de l'état de chaque room, relecture au premier `hello`, saut de `seq` à la relecture pour qu'aucun client ne reçoive un delta d'une suite effacée. **Aucun format de message ne change : `PROTOCOL_VERSION` reste à 3.** |

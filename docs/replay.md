@@ -56,7 +56,29 @@ puisque le serveur ne les distingue pas.
 - `Room.abandonReplay`, appelé par `sweepRooms` quand une table vide et inactive
   est libérée ;
 - `closeAbandonedReplays`, pour les tables qu'aucun processus ne tient plus en
-  mémoire — typiquement celles qu'un redémarrage a emportées en pleine partie.
+  mémoire et dont la sauvegarde a disparu (voir ci-dessous).
+
+### Un redémarrage ne referme plus rien
+
+Une partie en cours est sauvegardée (`GameRoomState`) et reprend après un
+redémarrage du serveur ; son enregistrement reprend avec elle, **dans le même
+replay**. La sauvegarde porte l'avancement du recorder (`eventCount`, `bytes`,
+`truncated`, `lastSeq`), et `ReplayRecorder.resume` repart de là sans rouvrir.
+
+Le replay et l'état restent d'accord sur le dernier pas parce que
+`Room.saveNow` **vide le recorder avant de photographier l'état** : tout pas
+antérieur à une sauvegarde est déjà parti vers la base, et un morceau écrit
+ensuite ne contient que des pas postérieurs. À la reprise,
+`prismaReplaySink.resume` efface les morceaux dont `firstSeq` dépasse le
+`lastSeq` sauvegardé — les pas d'une suite que le redémarrage a effacée. Les
+pas suivants arrivent après le saut de `seq` de la relecture
+(`SEQ_JUMP_ON_REVIVE`) : croissants, pas contigus, ce que la recherche par
+`seq` du lecteur admet.
+
+`closeAbandonedReplays` épargne donc toute table qui a une sauvegarde. C'est
+`closeStaleSavedRooms` qui décide de l'abandon : une sauvegarde que personne
+n'est revenu chercher depuis six heures est effacée, la table close, et le
+replay se referme au balayage suivant.
 
 ### Ce que fait réellement le ménage, et ce qu'on en conclut
 

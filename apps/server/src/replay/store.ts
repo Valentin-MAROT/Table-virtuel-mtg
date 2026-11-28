@@ -93,6 +93,18 @@ export const prismaReplaySink: ReplaySink = {
     });
   },
 
+  resume(roomId, startSeq, upToSeq) {
+    enqueue(`${roomId}|${startSeq}`, async () => {
+      const id = await replayIdOf(roomId, startSeq);
+      if (!id) return;
+      // Écrits après la dernière sauvegarde de l'état : des pas d'une suite
+      // que le redémarrage a effacée. Les morceaux s'alignent sur les
+      // sauvegardes (`Room.saveNow` vide le replay avant chacune), donc aucun
+      // morceau n'est à cheval sur la limite.
+      await prisma.replayChunk.deleteMany({ where: { replayId: id, firstSeq: { gt: upToSeq } } });
+    });
+  },
+
   close(roomId, startSeq, stats) {
     enqueue(`${roomId}|${startSeq}`, async () => {
       await prisma.gameReplay.updateMany({
@@ -250,12 +262,15 @@ export async function closeAbandonedReplays(
   const cutoff = new Date(Date.now() - maxAgeMs);
   const stale = await prisma.gameReplay.findMany({
     where: { closedAt: null, startedAt: { lt: cutoff } },
-    select: { id: true, room: { select: { code: true } } },
+    select: { id: true, room: { select: { code: true, savedState: { select: { roomId: true } } } } },
     take: 50,
   });
   let closed = 0;
   for (const row of stale) {
     if (isLive(row.room.code)) continue;
+    // Interrompue par un redémarrage, sa partie peut encore reprendre : le
+    // replay reste ouvert tant que la sauvegarde existe (`closeStaleSavedRooms`).
+    if (row.room.savedState) continue;
     await prisma.gameReplay
       .update({ where: { id: row.id }, data: { closedAt: new Date(), closedFor: 'TIMEOUT' } })
       .catch(() => undefined);
