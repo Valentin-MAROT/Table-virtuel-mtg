@@ -38,12 +38,45 @@ export interface Point {
 }
 
 /**
- * Réattribue les cases pour que le siège `mine` prenne celle du bas.
+ * Les cases dans l'ordre du tour de table, sens des aiguilles d'une montre.
  *
- * C'est une **rotation de l'attribution** : l'ordre des sièges autour de la
- * table est conservé, seul le point de départ change. Deux voisins le restent,
- * ce qui compte autant que d'être en bas — on désigne « le joueur à ma
- * gauche », et il doit vraiment y être.
+ * La disposition partagée (`layout` dans `Table`) range les cases ligne par
+ * ligne, en lecture. Ce n'est pas un tour de table : à quatre, l'ordre de
+ * lecture fait un Z, et le joueur suivant serait en diagonale. On parcourt
+ * donc la rangée du haut de gauche à droite, puis les rangées suivantes en
+ * remontant de droite à gauche — c'est le sens horaire vu d'au-dessus, celui
+ * d'une partie qui passe à gauche : assis en bas, face à la table, mon voisin
+ * de gauche est à gauche de l'écran.
+ *
+ * Rend des indices dans `positions`.
+ */
+export function clockwiseRing(positions: Cell[]): number[] {
+  const rows = [...new Set(positions.map((p) => p.row))].sort((a, b) => a - b);
+  const inRow = (row: number, dir: 1 | -1): number[] =>
+    positions
+      .map((_, i) => i)
+      .filter((i) => positions[i]!.row === row)
+      .sort((a, b) => dir * (positions[a]!.col - positions[b]!.col));
+  // Le haut de gauche à droite, puis du bas vers le haut, de droite à gauche.
+  return [
+    ...inRow(rows[0]!, 1),
+    ...rows.slice(1).reverse().flatMap((row) => inRow(row, -1)),
+  ];
+}
+
+/**
+ * Réattribue les cases pour que le siège `mine` prenne celle du bas, et que
+ * les autres suivent **dans l'ordre du tour**.
+ *
+ * `positions[i]` est la case du i-ième siège par `seatIndex` croissant, qui est
+ * aussi l'ordre dans lequel le serveur passe le tour (`END_TURN`). On pose
+ * notre siège en bas, puis le siège suivant dans la case suivante du tour de
+ * table horaire (`clockwiseRing`), et ainsi de suite : le joueur qui joue après
+ * moi est assis à ma gauche, sur la rangée du bas quand elle a la place. Le tour se lit
+ * en suivant la table des yeux, quel que soit celui qui commence.
+ *
+ * Les cases restent celles du repère partagé, seule l'attribution change :
+ * `toView` et `toShared` traduisent toujours case par case.
  *
  * `mine < 0` (aucun siège) : rien ne bouge.
  */
@@ -51,19 +84,21 @@ export function rotateToBottom(positions: Cell[], mine: number): Cell[] {
   const n = positions.length;
   if (n === 0 || mine < 0 || mine >= n) return positions;
 
-  // La case du bas : celle de la dernière rangée, la plus à gauche. À deux
-  // sièges c'est la seule d'en bas ; à quatre, on prend la gauche par
-  // convention, pour que le choix soit stable d'une partie à l'autre.
+  // La case du bas : celle de la dernière rangée, la plus à droite. Le tour
+  // horaire parcourt le bas de droite à gauche : le joueur suivant est donc
+  // assis juste à ma gauche, sur la même rangée, comme à une vraie table.
+  // À deux et trois sièges, c'est la seule case d'en bas.
   const lastRow = Math.max(...positions.map((p) => p.row));
-  let bottom = 0;
+  let bottom = -1;
   for (let i = 0; i < n; i++) {
     const cell = positions[i]!;
     if (cell.row !== lastRow) continue;
-    if (cell.col < positions[bottom]!.col || positions[bottom]!.row !== lastRow) bottom = i;
+    if (bottom < 0 || cell.col > positions[bottom]!.col) bottom = i;
   }
 
-  const shift = ((bottom - mine) % n + n) % n;
-  return positions.map((_, i) => positions[(i + shift) % n]!);
+  const ring = clockwiseRing(positions);
+  const start = ring.indexOf(bottom);
+  return positions.map((_, i) => positions[ring[(start + i - mine + n * 2) % n]!]!);
 }
 
 /** Origine d'une case, en pixels de monde. */
