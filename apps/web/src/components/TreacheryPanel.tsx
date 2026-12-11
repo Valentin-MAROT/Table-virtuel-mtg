@@ -28,6 +28,7 @@ import { useGame } from '../store/game.js';
 import { useT } from '../lib/i18n/index.js';
 import { ROLE_TINT, distributionText, roleName } from '../lib/treachery.js';
 import { askConfirm } from './Dialog.js';
+import { closeOnBackdrop } from '../lib/overlay.js';
 
 /** L'étiquette d'un rôle : teinte **et** nom, toujours les deux. */
 export function RoleTag({ role, small }: { role: TreacheryRole; small?: boolean }): React.ReactElement {
@@ -112,7 +113,7 @@ export function IdentityCardModal({
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
       data-test="identity-card-modal"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
       role="presentation"
     >
       <div

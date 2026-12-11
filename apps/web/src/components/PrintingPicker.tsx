@@ -6,7 +6,7 @@ import { localizedCard, localizedCardName, useLocalizationTick } from '../lib/ca
 import { resolveCardImage, useT } from '../lib/i18n/index.js';
 import { useGame } from '../store/game.js';
 import { useLanguage } from '../store/prefs.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
 
 /**
  * Choix d'une impression précise pour une carte déjà en jeu, foil compris.
@@ -72,7 +72,7 @@ export function PrintingPicker({
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8"
       data-test="printing-picker"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
     >
       <div
         className="w-full max-w-3xl overflow-hidden rounded-lg border border-edge bg-panel"

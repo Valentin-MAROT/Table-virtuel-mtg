@@ -6,7 +6,7 @@ import { isTokenTypeLine, resolveCardImage, tokenName, tokenQueryAliases } from 
 import { foldForSearch } from './Dialog.js';
 import { useGame } from '../store/game.js';
 import { useLanguage } from '../store/prefs.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
 import { TokenNameBand } from './TokenNameBand.js';
 
 /**
@@ -126,7 +126,7 @@ export function TokenSearch({
   useEffect(() => () => hoverPreview(null), [hoverPreview]);
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/70 p-10" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/70 p-10" {...closeOnBackdrop(onClose)}>
       <div
         className="w-full max-w-2xl overflow-hidden rounded-lg border border-edge bg-panel"
         onClick={(event) => event.stopPropagation()}

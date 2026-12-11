@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { isManaCounter } from '@mtg/shared';
 import { useGame } from '../store/game.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
 import { useT } from '../lib/i18n/index.js';
 
 /**
@@ -60,7 +60,7 @@ export function CountersPanel({ onClose }: { onClose: () => void }): React.React
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-8" {...closeOnBackdrop(onClose)}>
       <div
         className="w-full max-w-md overflow-hidden rounded-lg border border-edge bg-panel"
         onClick={(event) => event.stopPropagation()}

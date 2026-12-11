@@ -20,7 +20,7 @@ import { keywordSearchTerms, resolveCardImage, useT } from '../lib/i18n/index.js
 import { useCardMetaTick } from './CardSprite.js';
 import { matchesCardQuery } from './ZonePanel.js';
 import { useLanguage } from '../store/prefs.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
 import { ImportReportView } from './ImportReportView.js';
 import { CardPreview, clearCardPreview, previewHoverProps } from './CardPreview.js';
 
@@ -223,7 +223,7 @@ export function DeckEditor({
     );
 
   return (
-    <div className="site fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-8" onClick={onClose}>
+    <div className="site fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 sm:p-8" {...closeOnBackdrop(onClose)}>
       {/*
         L'aperçu est monté **dans** le voile, et non à côté : le voile porte
         `z-50` et ouvre donc son propre contexte d'empilement. Peint en dehors,

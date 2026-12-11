@@ -23,6 +23,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { closeOnBackdrop } from '../lib/overlay.js';
 
 /** Une valeur usuelle, offerte au clic à côté du champ. */
 export interface DialogQuick {
@@ -581,7 +582,7 @@ export function Dialog({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 sm:p-6"
       data-test="dialog-backdrop"
-      onClick={() => onDone(null)}
+      {...closeOnBackdrop(() => onDone(null))}
       onContextMenu={(event) => {
         event.preventDefault();
         onDone(null);

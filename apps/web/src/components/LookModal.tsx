@@ -31,6 +31,7 @@ import { useLanguage } from '../store/prefs.js';
 import { TYPE_FAMILIES, matchesCardQuery, typeFamilyKey } from './ZonePanel.js';
 
 import type { Bucket } from '../lib/lookBuckets.js';
+import { closeOnBackdrop } from '../lib/overlay.js';
 export type { Bucket };
 
 export interface BucketDef {
@@ -453,7 +454,7 @@ export function LookModal(): React.ReactElement | null {
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6"
-      onClick={() => resolve(false)}
+      {...closeOnBackdrop(() => resolve(false))}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div

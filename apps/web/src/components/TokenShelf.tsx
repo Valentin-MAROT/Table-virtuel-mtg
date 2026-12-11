@@ -28,6 +28,7 @@ import {
   type ShelfToken,
 } from '../lib/shelf.js';
 import { TokenNameBand } from './TokenNameBand.js';
+import { closeOnBackdrop } from '../lib/overlay.js';
 
 /** Position de repli quand on clique sans viser. */
 const DEFAULT_DROP = { x: 60, y: 60 };
@@ -422,7 +423,7 @@ function ShelfCopyModal({
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4"
       data-test="shelf-copy-modal"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
       role="presentation"
     >
       <div

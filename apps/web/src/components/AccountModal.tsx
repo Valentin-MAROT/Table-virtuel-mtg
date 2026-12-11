@@ -33,6 +33,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Me } from '../lib/api.js';
 import { LanguagePicker } from './LanguagePicker.js';
 import { useT } from '../lib/i18n/index.js';
+import { closeOnBackdrop } from '../lib/overlay.js';
 
 /**
  * Une section de la modale : un titre, une phrase qui dit à quoi elle sert, et
@@ -123,7 +124,7 @@ export function AccountModal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-6"
       data-test="account-modal-backdrop"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
       // Le clic droit ferme aussi : en partie, la modale se pose par-dessus une
       // table où ce geste ouvre partout un menu contextuel.
       onContextMenu={(event) => {

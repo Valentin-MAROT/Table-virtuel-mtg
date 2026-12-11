@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Me } from '../lib/api.js';
 import { useGame } from '../store/game.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
 import { useT } from '../lib/i18n/index.js';
 import {
   BATTLEFIELD_BOUNDS,
@@ -195,7 +195,7 @@ export function SeatSettings({ onClose }: { onClose: () => void }): React.ReactE
     */
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-8"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
     >
       <div
         className="scrollbar-thin max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-edge bg-panel p-5"
