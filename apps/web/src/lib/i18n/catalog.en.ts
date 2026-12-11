@@ -764,6 +764,8 @@ export const en = defineTranslation({
   'consult.sortType': 'Type',
   'consult.sortReceived': 'Order received',
   'consult.titleSearch': 'Library search',
+  'consult.resume': 'Resume: {title}',
+  'consult.resumeHint': 'Still open: nothing has been played or put away.',
   'consult.titleReveal': {
     one: 'Library reveal — {count} card',
     other: 'Library reveal — {count} cards',

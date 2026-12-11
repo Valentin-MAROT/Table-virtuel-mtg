@@ -188,6 +188,13 @@ export function LookModal(): React.ReactElement | null {
   /** La carte sous le pointeur : les flèches haut et bas s'y appliquent. */
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [cardDensity, setCardDensity] = useState<'comfortable' | 'standard' | 'compact'>('comfortable');
+  /**
+   * Consultation **mise de côté** : un clic hors de la fenêtre la masque sans
+   * rien envoyer, pour laisser regarder la table et sa main. Le tri en cours
+   * reste tel quel (le composant reste monté) et un bouton la rouvre. Seuls
+   * les boutons de la fenêtre et Échap concluent la consultation.
+   */
+  const [hidden, setHidden] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -218,12 +225,14 @@ export function LookModal(): React.ReactElement | null {
     setActiveType(null);
     setActiveMenuCardId(null);
     setSort(pending.mode === 'SEARCH' ? 'nom' : 'recu');
+    setHidden(false);
     filterRef.current?.focus();
   }, [pending?.lookId, hoverPreview]);
 
   // Fermeture au clavier : Échap ferme d'abord le menu ouvert, puis le panneau d'inspection, puis la modale
   useEffect(() => {
-    if (!pending) return;
+    // Masquée, la consultation laisse Échap aux menus de la table.
+    if (!pending || hidden) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         event.stopPropagation();
@@ -240,7 +249,7 @@ export function LookModal(): React.ReactElement | null {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [pending, activeMenuCardId, inspectedCardId, hoverPreview]);
+  }, [pending, hidden, activeMenuCardId, inspectedCardId, hoverPreview]);
 
   /*
    * Flèches sur la carte survolée, pour un scry, un surveil ou un regard :
@@ -249,7 +258,7 @@ export function LookModal(): React.ReactElement | null {
    */
   useEffect(() => {
     const mode = pending?.mode;
-    if (!pending || !hoveredId || (mode !== 'SCRY' && mode !== 'SURVEIL' && mode !== 'PEEK')) return;
+    if (!pending || hidden || !hoveredId || (mode !== 'SCRY' && mode !== 'SURVEIL' && mode !== 'PEEK')) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
       const target = event.target as HTMLElement | null;
@@ -261,7 +270,7 @@ export function LookModal(): React.ReactElement | null {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [pending, hoveredId]);
+  }, [pending, hidden, hoveredId]);
 
   // Dès qu'un menu ou un panneau d'inspection est ouvert, dissiper immédiatement la preview
   useEffect(() => {
@@ -365,6 +374,42 @@ export function LookModal(): React.ReactElement | null {
   const primary = primaryBucket(pending.mode);
   const isLibraryChoice = pending.mode === 'SCRY' || pending.mode === 'SURVEIL' || pending.mode === 'PEEK';
 
+  const title = isReveal
+    ? t('consult.titleReveal', { count: cards.length })
+    : isSearch
+      ? t('consult.titleSearch')
+      : pending.mode === 'SCRY'
+        ? t('consult.titleScry', { count: cards.length })
+        : pending.mode === 'SURVEIL'
+          ? t('consult.titleSurveil', { count: cards.length })
+          : pending.mode === 'PEEK'
+            ? t('consult.titlePeek', { count: cards.length })
+            : t('consult.titleLook', { count: cards.length });
+
+  /** Mettre de côté : rien ne part au serveur, la zone reste en consultation. */
+  const setAside = (): void => {
+    hoverPreview(null);
+    setHoveredId(null);
+    setActiveMenuCardId(null);
+    setHidden(true);
+  };
+
+  if (hidden) {
+    return (
+      <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center">
+        <button
+          className="pointer-events-auto flex flex-col items-center rounded-xl border border-sky-400/60 bg-slate-950/95 px-5 py-2.5 shadow-2xl shadow-black/70 transition-colors hover:border-sky-300 hover:bg-slate-900"
+          data-test="look-resume"
+          onClick={() => setHidden(false)}
+          type="button"
+        >
+          <span className="text-sm font-bold text-sky-200">{t('consult.resume', { title })}</span>
+          <span className="text-[11px] text-slate-400">{t('consult.resumeHint')}</span>
+        </button>
+      </div>
+    );
+  }
+
   const assign = (ids: Iterable<string>, bucket: Bucket): void => {
     setBuckets((current) => {
       const next = { ...current };
@@ -454,7 +499,7 @@ export function LookModal(): React.ReactElement | null {
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 backdrop-blur-md p-3 sm:p-6"
-      {...closeOnBackdrop(() => resolve(false))}
+      {...closeOnBackdrop(setAside)}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div
@@ -469,17 +514,7 @@ export function LookModal(): React.ReactElement | null {
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-base font-bold text-slate-100 tracking-tight">
-                    {isReveal
-                      ? t('consult.titleReveal', { count: cards.length })
-                      : isSearch
-                        ? t('consult.titleSearch')
-                        : pending.mode === 'SCRY'
-                          ? t('consult.titleScry', { count: cards.length })
-                          : pending.mode === 'SURVEIL'
-                            ? t('consult.titleSurveil', { count: cards.length })
-                            : pending.mode === 'PEEK'
-                              ? t('consult.titlePeek', { count: cards.length })
-                              : t('consult.titleLook', { count: cards.length })}
+                    {title}
                   </h2>
                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-300">
                     {t('card.count', { count: cards.length })}

@@ -852,6 +852,8 @@ export const fr = {
   'consult.sortType': 'Type',
   'consult.sortReceived': 'Ordre reçu',
   'consult.titleSearch': 'Recherche dans la bibliothèque',
+  'consult.resume': 'Reprendre : {title}',
+  'consult.resumeHint': 'Toujours en cours : rien n’a été joué ni rangé.',
   'consult.titleReveal': {
     one: 'Révélation de la bibliothèque — {count} carte',
     other: 'Révélation de la bibliothèque — {count} cartes',
