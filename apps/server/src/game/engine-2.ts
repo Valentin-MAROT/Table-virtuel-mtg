@@ -62,6 +62,36 @@ function requireOwnZone(zone: ZoneRef, seatId: SeatId): void {
   }
 }
 
+/**
+ * Points de vie et compteurs d'un joueur ne se changent que par lui.
+ *
+ * Comme les cartes (`FREE_INTENTS`, vide) : celui qui inflige des dégâts ou
+ * donne du poison le dit, et c'est la victime qui ajuste son compteur. Le
+ * monarque et l'initiative se **prennent** : le preneur écrit sur son propre
+ * siège, et le serveur retire le titre à l'ancien détenteur.
+ */
+function requireOwnSeat(target: SeatId, seatId: SeatId): void {
+  if (target !== seatId) {
+    throw new IntentError('ERR_NOT_YOURS', "Ce sont les compteurs d'un autre joueur : lui seul les change.");
+  }
+}
+
+/**
+ * Le tour et ses étapes appartiennent au joueur actif.
+ *
+ * N'importe quel siège pouvait passer le tour d'un autre : un clic distrait sur
+ * « Passer le tour » pendant le tour adverse le lui retirait. Seul le joueur
+ * actif avance donc le tour, avec une soupape : si ce joueur a concédé, quitté
+ * la table ou perdu sa connexion, la partie ne doit pas rester figée sur lui,
+ * et n'importe qui peut alors passer à la suite.
+ */
+function requireTurnHolder(state: GameState, seatId: SeatId): void {
+  if (state.activeSeat === null || state.activeSeat === seatId) return;
+  const active = state.seats.get(state.activeSeat);
+  if (!active || active.conceded || !active.connected) return;
+  throw new IntentError('ERR_NOT_YOURS', "Ce n'est pas ton tour : seul le joueur actif le passe.");
+}
+
 function makeObject(
   state: GameState,
   seatId: SeatId,
@@ -1018,6 +1048,7 @@ export function applyIntentPart2(
     case 'ADJUST_LIFE': {
       const target = state.seats.get(intent.seat);
       if (!target) throw new IntentError('ERR_NOT_SEATED', 'Siège inconnu.');
+      requireOwnSeat(target.id, seatId);
       const previous = target.life;
       target.life = intent.type === 'SET_LIFE' ? intent.value : previous + intent.delta;
       const delta = target.life - previous;
@@ -1097,6 +1128,7 @@ export function applyIntentPart2(
     case 'SET_PLAYER_COUNTER': {
       const target = state.seats.get(intent.seat);
       if (!target) throw new IntentError('ERR_NOT_SEATED', 'Siège inconnu.');
+      requireOwnSeat(target.id, seatId);
 
       // §6.6 : la taxe de commandant est dérivée, mais corrigeable à la main par
       // un compteur de joueur nommé `commander_tax:<objectId>`.
@@ -1221,13 +1253,19 @@ export function applyIntentPart2(
           {
             audience: ALL,
             build: () => ({ type: 'COIN_FLIPPED', seat: seatId, results }),
-            log: { text: `${who} a lancé une pièce : ${results.join(', ')}`, cardIds: [] },
+            // Le journal est en français : `HEADS`/`TAILS` sont des valeurs du
+            // protocole, pas des mots à montrer. Face est le côté à l'effigie.
+            log: {
+              text: `${who} a lancé une pièce : ${results.map((r) => (r === 'HEADS' ? 'face' : 'pile')).join(', ')}`,
+              cardIds: [],
+            },
           },
         ],
       };
     }
 
     case 'END_TURN': {
+      requireTurnHolder(state, seatId);
       const order = [...state.seats.values()]
         .filter((s) => !s.conceded)
         .sort((a, b) => a.seatIndex - b.seatIndex);
@@ -1289,6 +1327,7 @@ export function applyIntentPart2(
        * d'une phase. Mais il s'écrit au journal — c'est ce qui permet de lire,
        * dans le bloc d'un tour, ce qui s'est passé avant et pendant le combat.
        */
+      requireTurnHolder(state, seatId);
       if (state.phase === intent.phase) return { emissions: [] };
       state.phase = intent.phase;
       return {

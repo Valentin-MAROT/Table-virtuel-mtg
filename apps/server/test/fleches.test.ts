@@ -82,7 +82,9 @@ describe('flèches', () => {
     await t.room.handleIntent(t.a, 'f1', { type: 'ADD_ARROWS', kind: 'ATTACK', from: [mien], to: { seat: 'seat_1' } });
     await t.room.handleIntent(t.b, 'f2', { type: 'ADD_ARROWS', kind: 'BLOCK', from: [sien], to: { card: mien } });
     expect(t.room.state.arrows.size).toBe(2);
-    await t.room.handleIntent(t.a, 'end', { type: 'END_TURN' });
+    // Seul le joueur actif passe le tour, et le premier est tiré au sort.
+    const actif = t.room.state.activeSeat === 'seat_0' ? t.a : t.b;
+    await t.room.handleIntent(actif, 'end', { type: 'END_TURN' });
     expect(t.room.state.arrows.size).toBe(0);
   });
 

@@ -906,7 +906,7 @@ function applyEvent(event: Event, set: Setter, get: Getter): void {
      * centre, à la couleur du siège, et éphémère.
      */
     case 'DICE_ROLLED':
-      pushBubble(set, get, event.seat, `🎲 d${event.sides} : ${event.results.join(', ')}`);
+      pushBubble(set, get, event.seat, `d${event.sides} : ${event.results.join(', ')}`);
       return;
 
     case 'COIN_FLIPPED':
@@ -914,7 +914,8 @@ function applyEvent(event: Event, set: Setter, get: Getter): void {
         set,
         get,
         event.seat,
-        `🪙 ${event.results.map((r) => (r === 'HEADS' ? 'pile' : 'face')).join(', ')}`,
+        // Face est le côté à l'effigie (`HEADS`), pile son revers.
+        `Pièce : ${event.results.map((r) => (r === 'HEADS' ? 'face' : 'pile')).join(', ')}`,
       );
       return;
 

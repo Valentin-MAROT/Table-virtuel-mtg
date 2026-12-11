@@ -108,19 +108,19 @@ describe('proliférer', () => {
     expect(countersOf(room, card)).toEqual({ '+1/+1': 2 });
   });
 
-  it('est ouvert à toute la table, comme le « + » qu’il abrège', async () => {
+  it('ne touche pas les permanents d’autrui, comme le « + » qu’il abrège', async () => {
     const { room, a, b } = twoSeatTable();
     room.startGame('seat_0');
     const mine = await play(room, a, 'seat_0');
     await room.handleIntent(a, 'c1', { type: 'SET_COUNTER', targetId: mine, kind: 'poison', value: 1 });
     b.received.length = 0;
 
-    // Bob prolifère sur le permanent d'Alice : `ADD_COUNTER` le lui permet
-    // déjà, et une assistance plus étroite serait un refus déguisé.
+    // Bob prolifère sur le permanent d'Alice : `ADD_COUNTER` le lui refuse,
+    // et l'assistance n'ouvre pas de porte que le geste manuel ferme.
     await room.handleIntent(b, 'p1', { type: 'PROLIFERATE', targetIds: [mine] });
 
-    expect(b.received.find((m) => m.t === 'reject')).toBeUndefined();
-    expect(countersOf(room, mine)).toEqual({ poison: 2 });
+    expect(b.received.find((m) => m.t === 'reject')).toMatchObject({ code: 'ERR_NOT_YOURS' });
+    expect(countersOf(room, mine)).toEqual({ poison: 1 });
   });
 
   it('refuse la main d’autrui, exactement comme ADD_COUNTER', async () => {

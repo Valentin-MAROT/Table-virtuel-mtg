@@ -68,7 +68,7 @@ describe('compteurs libres sur la table', () => {
     expect(room.state.labels.get(id)?.text).toBe('Note');
   });
 
-  it('sont modifiables par n’importe quel siège — modèle « vraie table »', async () => {
+  it('ne se modifient que par celui qui les a posés', async () => {
     const { room, a, b } = twoSeatTable();
     await room.handleIntent(a, 'l1', { type: 'ADD_LABEL', text: 'Compteur', x: 0, y: 0, value: 1 });
     const id = [...room.state.labels.keys()][0]!;
@@ -76,7 +76,10 @@ describe('compteurs libres sur la table', () => {
 
     await room.handleIntent(b, 'l2', { type: 'SET_LABEL', labelId: id, value: 2 });
 
-    expect(b.received.find((m) => m.t === 'reject')).toBeUndefined();
+    expect(b.received.find((m) => m.t === 'reject')).toMatchObject({ code: 'ERR_NOT_YOURS' });
+    expect(room.state.labels.get(id)?.value).toBe(1);
+
+    await room.handleIntent(a, 'l3', { type: 'SET_LABEL', labelId: id, value: 2 });
     expect(room.state.labels.get(id)?.value).toBe(2);
   });
 

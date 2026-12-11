@@ -48,7 +48,7 @@ describe('resynchronisation', () => {
     room.removeConnection(b.id);
 
     void room.handleIntent(a, 'c1', { type: 'DRAW', count: 3 });
-    void room.handleIntent(a, 'c2', { type: 'ADJUST_LIFE', seat: 'seat_1', delta: -7 });
+    void room.handleIntent(a, 'c2', { type: 'ADJUST_LIFE', seat: 'seat_0', delta: -7 });
 
     const reconnected = fakeConnection('conn-b2');
     room.addConnection(reconnected);
@@ -57,7 +57,7 @@ describe('resynchronisation', () => {
 
     const snapshot = room.snapshotFor('seat_1');
     expect(snapshot.seq).toBe(room.state.seq);
-    expect(snapshot.seats.find((s) => s.id === 'seat_1')?.life).toBe(33);
+    expect(snapshot.seats.find((s) => s.id === 'seat_0')?.life).toBe(33);
     expect(snapshot.seats.find((s) => s.id === 'seat_0')?.handCount).toBe(10);
   });
 

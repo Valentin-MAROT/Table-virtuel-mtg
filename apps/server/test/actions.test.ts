@@ -94,7 +94,7 @@ describe('droits sur les cartes', () => {
     void b;
   });
 
-  it('laisse engager le permanent d’autrui — modèle « vraie table »', async () => {
+  it('refuse d’engager le permanent d’autrui', async () => {
     const { room, a, b } = twoSeatTable();
     // seat_0 est l'hôte : c'est lui qui lance, même si c'est Bob qui jouera la carte.
     room.startGame('seat_0');
@@ -109,8 +109,11 @@ describe('droits sur les cartes', () => {
     });
     const permanent = getZone(room.state, { seat: 'seat_1', kind: 'BATTLEFIELD' })[0]!;
 
+    a.received.length = 0;
     await room.handleIntent(a, 'tap', { type: 'TAP', cardIds: [permanent] });
 
-    expect(room.state.objects.get(permanent)?.tapped).toBe(true);
+    // Chacun ne touche que ses cartes (`FREE_INTENTS` est vide).
+    expect(a.received.find((m) => m.t === 'reject')).toMatchObject({ code: 'ERR_NOT_YOURS' });
+    expect(room.state.objects.get(permanent)?.tapped).toBe(false);
   });
 });

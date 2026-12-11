@@ -2024,6 +2024,20 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
     });
   }
 
+  /*
+   * **La carte d'un autre ne se touche pas.** Le serveur refuse tout geste sur
+   * un objet qu'on ne contrôle ni ne possède (`FREE_INTENTS` est vide) ; le
+   * menu ne propose donc plus que ce qui ne la modifie pas : en faire une
+   * copie à soi, la ranger sur son étagère, effacer ses propres flèches.
+   */
+  const foreignCard = mySeat !== null && card.controller !== mySeat && card.owner !== mySeat;
+  if (foreignCard) {
+    const allowed = new Set([t('card.copyAsToken'), t('card.shelveToken'), t('arrow.clear')]);
+    const kept = entries.filter((e) => allowed.has(e.label));
+    entries.length = 0;
+    entries.push(...kept.map((e, i) => (i === 0 ? { ...e, separatorBefore: false } : e)));
+  }
+
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   // Lu par l'écouteur `Échap`, dont les dépendances sont vides : sans ce relais,
@@ -2154,7 +2168,8 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
           Le menu ne se referme pas sur − et + : on ajuste souvent de plusieurs
           crans d'affilée, et le nombre suit l'écho du serveur.
         */}
-        {live.counters.length > 0 && (
+        {/* Chez un autre, les marqueurs se lisent sur la carte, pas ici. */}
+        {live.counters.length > 0 && !foreignCard && (
           <div className="border-b border-slate-800 px-2 py-1.5" data-test="card-counters">
             <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {t('card.countersOnThis')}

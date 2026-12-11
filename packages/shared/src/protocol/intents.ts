@@ -387,32 +387,17 @@ export type IntentType = Intent['type'];
 
 /**
  * Intents que tout siège joueur peut adresser à un objet qu'il ne contrôle pas.
- * Modèle « vraie table » : la table s'auto-arbitre, le journal nomme l'auteur.
- * Voir docs/protocol.md §13.1.
+ *
+ * **Vide depuis le 2026-12-11.** La table suivait un modèle « vraie table » où
+ * chacun pouvait engager, marquer, faire tourner ou attacher les cartes des
+ * autres, et changer leurs points de vie. À l'usage, ce n'était pas une
+ * commodité mais une source de fausses manœuvres : un clic sur la mauvaise
+ * carte touchait le plateau d'un autre. Chacun ne touche plus que ses cartes,
+ * ses compteurs et ses étiquettes ; une flèche, le chat ou la voix suffisent à
+ * demander à l'adversaire d'agir. L'ensemble est gardé, vide, comme point
+ * d'extension.
  */
-export const FREE_INTENTS: ReadonlySet<IntentType> = new Set<IntentType>([
-  'TAP',
-  'UNTAP',
-  'SET_COUNTER',
-  'ADD_COUNTER',
-  'REMOVE_COUNTER',
-  /*
-   * Proliférer suit `ADD_COUNTER`, dont il n'est qu'un regroupement : le rendre
-   * plus étroit que le geste qu'il abrège reviendrait à refuser par l'assistance
-   * ce que le menu accepte à la main — et le poison d'un adversaire est une
-   * cible de prolifération aussi ordinaire que ses créatures.
-   */
-  'PROLIFERATE',
-  'ATTACH',
-  'DETACH',
-  'SET_LIFE',
-  'ADJUST_LIFE',
-  'SET_PLAYER_COUNTER',
-  'SET_ROTATION',
-  'MOVE_LABEL',
-  'SET_LABEL',
-  'REMOVE_LABEL',
-]);
+export const FREE_INTENTS: ReadonlySet<IntentType> = new Set<IntentType>([]);
 
 /**
  * `SET_COMMANDER_DAMAGE` ne figure volontairement pas ci-dessus : les dégâts de

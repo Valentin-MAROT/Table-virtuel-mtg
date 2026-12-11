@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { pendingCounterValue, queueCounterValue, subscribeCounterBatch } from '../lib/counterBatch.js';
+import { pendingCounterValue, subscribeCounterBatch } from '../lib/counterBatch.js';
 import {
   HIDDEN_ZONES,
   type CardView,
@@ -1372,7 +1372,11 @@ function CounterBadge({ card, counter: stored }: { card: CardView; counter: Coun
 
   /* Les marqueurs ne survivent pas à un changement de zone (le serveur les vide) :
      ailleurs qu'au champ de bataille, la pastille est un vestige, pas une prise. */
-  const editable = card.zone.kind === 'BATTLEFIELD';
+  // Les marqueurs d'une carte ne se règlent que par celui qui la contrôle (ou
+  // la possède) : chez les autres, la pastille se lit et ne se clique pas.
+  const mySeat = useGame((s) => s.mySeat);
+  const editable =
+    card.zone.kind === 'BATTLEFIELD' && mySeat !== null && (card.controller === mySeat || card.owner === mySeat);
 
   if (computed !== null) {
     const approx = measured.endsWith('~');
@@ -1516,19 +1520,8 @@ function CounterBadge({ card, counter: stored }: { card: CardView; counter: Coun
       }}
       onDoubleClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
-      onWheel={(event) => {
-        // Un marqueur sans valeur (un mot-clé posé) n'a rien à compter : la
-        // molette retombe alors sur le zoom de la table.
-        if (counter.value === undefined || event.deltaY === 0) return;
-        event.stopPropagation();
-        const next = Math.max(0, counter.value + (event.deltaY < 0 ? 1 : -1));
-        queueCounterValue(
-          batchKey,
-          next,
-          (value) => ({ type: 'SET_COUNTER', targetId: card.id, kind: stored.kind, value }),
-          useGame.getState().send,
-        );
-      }}
+      // Pas de molette : la table zoome à la molette, et un marqueur passé sous
+      // le curseur pendant un zoom changeait de valeur sans qu'on l'ait voulu.
       type="button"
     >
       {body}

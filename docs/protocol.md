@@ -729,8 +729,10 @@ Restent volontairement en **simple compte**, et ce n'est pas un oubli :
 ## 6. Intents
 
 Forme discriminée par `type`. Sauf mention, l'auteur doit **contrôler** l'objet ciblé ;
-le serveur rejette sinon (`ERR_NOT_YOURS`). Les intents marqués **[libre]** sont
-ouverts à tout siège joueur : la table s'auto-arbitre, comme en physique.
+le serveur rejette sinon (`ERR_NOT_YOURS`). Les intents marqués **[libre]** étaient
+ouverts à tout siège joueur ; **depuis le 2026-12-11, plus aucun ne l'est** (§13.1) :
+chacun ne touche que ses cartes, ses compteurs, ses points de vie et ses étiquettes.
+Le marqueur est gardé ci-dessous pour situer les intents concernés.
 
 ### 6.1 Déplacement et état des cartes
 
@@ -827,9 +829,9 @@ client désigne — le serveur ne cherche jamais « qui porte déjà un marqueur
 permanents, et rien ne se déclenche tout seul. Il émet des `CARD_UPDATED`, comme `ADD_COUNTER`
 dont il n'est qu'une répétition, et n'invente aucun event.
 
-Il est **`[libre]`** comme `ADD_COUNTER`, et c'est délibéré : le réserver au contrôleur aurait
-refusé par l'assistance ce que le menu accepte déjà à la main — un refus déguisé. Le poison d'un
-adversaire est une cible de prolifération ordinaire.
+Il suit exactement la garde d'`ADD_COUNTER` : réservé, comme lui, aux objets que l'on contrôle
+ou possède (§13.1). L'assistance n'ouvre aucune porte que le geste manuel ferme ; proliférer le
+poison d'un adversaire se dit, et c'est lui qui ajuste son compteur.
 
 **Les marqueurs sans valeur ne bougent pas.** Un marqueur peut n'être qu'un mot — « vol »,
 « monarque » (§3). « Un de plus » n'y a pas de sens, et lui inventer la valeur 1 écrirait
@@ -845,8 +847,10 @@ libre** (24 caractères au plus), et non un entier : on veut poser « X/X »,
 « +2/+0 » ou « monarque » aussi bien que « 3 ». L'interface reste celle d'un
 compteur — boutons − et + — quand la valeur se lit comme un nombre, et devient un
 simple champ de texte sinon. `SET_LABEL` avec `value: null` la retire et ramène
-l'étiquette à une simple note. Les étiquettes sont [libre] :
-elles appartiennent à la table plus qu'à leur auteur, et chacun les ajuste.
+l'étiquette à une simple note. Une étiquette ne se déplace, ne se règle et ne se
+retire que par **son auteur** (`owner`) — elle sert souvent de compteur, et les
+compteurs d'un autre ne sont pas à nous. Celle d'un joueur qui a quitté la table
+redevient à tous, pour qu'on puisse la retirer.
 
 `SCOOP` renvoie chaque carte à sa bibliothèque, détruit les jetons et mélange — mais
 **un commandant retourne en zone de commandement**, jamais dans la bibliothèque. Le
@@ -1131,7 +1135,7 @@ interface SetPlayerCounter   { type: 'SET_PLAYER_COUNTER'; seat: SeatId; kind: s
 ```
 
 **Dégâts de commandant : consultation libre, écriture réservée au receveur.**
-C'est la seule entorse assumée au modèle « vraie table » de la §13.1. La matrice
+C'était la seule entorse au modèle « vraie table », abandonné depuis (§13.1). La matrice
 complète est projetée dans chaque `SeatSummary`, donc **tout le monde peut lire les
 dégâts de tout le monde** — c'est une information publique à une table. En revanche
 `SET_COMMANDER_DAMAGE` exige `to === <siège de l'auteur>` : chacun ne tient que le
@@ -1723,9 +1727,17 @@ serveur qui divergent sur sa valeur restent synchrones, seul le bouton
 
 ## 13. Décisions arrêtées
 
-1. **Modèle « vraie table »** — les intents marqués [libre] restent ouverts à tout
-   siège : on peut taper, déplacer, compter sur le permanent d'un autre. Le journal
-   d'actions nomme systématiquement l'auteur, ce qui suffit à l'arbitrage social.
+1. **Chacun ne touche que ce qui est à lui** — arrêté le 2026-12-11, sur retour de
+   partie ; remplace le modèle « vraie table », où les intents [libre] étaient ouverts
+   à tout siège. Un clic distrait sur la mauvaise carte engageait le permanent d'un
+   autre ou changeait ses compteurs. Désormais `FREE_INTENTS` est vide : engager,
+   marquer, faire tourner, attacher et transformer sont réservés au contrôleur ou au
+   propriétaire de l'objet ; points de vie et compteurs de joueur (`SET_LIFE`,
+   `ADJUST_LIFE`, `SET_PLAYER_COUNTER`) à leur propre siège ; `UNTAP_ALL` à ses
+   propres permanents ; les étiquettes à leur auteur. Le monarque et l'initiative se
+   **prennent** sur son propre siège, le serveur les retire à l'ancien détenteur.
+   Le tour et ses étapes (`END_TURN`, `SET_PHASE`) appartiennent au joueur actif,
+   sauf si celui-ci a concédé, quitté la table ou perdu sa connexion.
 2. **`SEARCH` mélangé** — confirmé. Une recherche dans sa propre bibliothèque renvoie
    la liste dans un ordre mélangé côté serveur, et impose `shuffleAfter: true`.
 3. **Pas de pile formelle** — `STACK_NOTE` est une zone décorative, sans résolution

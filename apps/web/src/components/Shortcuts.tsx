@@ -20,8 +20,8 @@
 import { useEffect } from 'react';
 import type { CardView, Intent, ObjectId, ZoneKind } from '@mtg/shared';
 import { useGame } from '../store/game.js';
-import { useCloseOnEscape } from '../lib/overlay.js';
-import { tapIntent } from '../lib/tap.js';
+import { useCloseOnEscape, closeOnBackdrop } from '../lib/overlay.js';
+import { ownTargets, tapIntent } from '../lib/tap.js';
 import { declareAttack } from '../lib/arrows.js';
 import { landingSpots } from '../lib/landing.js';
 import { isCommander } from '../lib/commanders.js';
@@ -216,7 +216,18 @@ export function useShortcuts(onHelp: () => void): void {
         return;
       }
       if (focus && targets.length > 0) {
-        const intents = contextualIntents(event.key, focus, targets);
+        /*
+         * Sur la carte d'un autre, seule la copie en jeton (C) reste : c'est la
+         * seule touche qui ne la modifie pas. Les autres ne visent que ses
+         * propres cartes du lot ; s'il n'en reste aucune, on ne fait rien — et
+         * surtout on ne retombe pas sur un global risqué.
+         */
+        const own = ownTargets(targets);
+        const foreignFocus = !own.includes(focus.id);
+        const intents =
+          foreignFocus && key !== 'c'
+            ? []
+            : contextualIntents(event.key, focus, key === 'c' ? targets : own);
         if (intents.length > 0) {
           event.preventDefault();
           for (const intent of intents) state.send(intent);
@@ -439,7 +450,7 @@ export function ShortcutsHelp({ onClose }: { onClose: () => void }): React.React
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-8"
-      onClick={onClose}
+      {...closeOnBackdrop(onClose)}
     >
       <div
         aria-label={t('toolbar.shortcuts')}

@@ -9,7 +9,7 @@ import { GAP } from './SeatPanel.js';
 import { OpponentHand } from './OpponentHand.js';
 import { rotateToBottom, toShared, toView, type Cell } from '../lib/seatView.js';
 import { handRailHeight } from '../lib/handMetrics.js';
-import { groupOf, tapIntent } from '../lib/tap.js';
+import { groupOf, ownTargets, tapIntent } from '../lib/tap.js';
 import { findDropTarget } from '../lib/drag.js';
 
 
@@ -936,7 +936,9 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
                   // Sur une carte de la sélection, le double-clic bascule tout
                   // le groupe, en un seul intent ; sur une carte hors sélection,
                   // elle seule.
-                  send(tapIntent(groupOf(card.id)));
+                  // Seulement ses propres cartes : on n'engage pas celles des autres.
+                  const mine = ownTargets(groupOf(card.id));
+                  if (mine.length > 0) send(tapIntent(mine));
                 }}
                 onCardClick={(card, event) => {
                   /*

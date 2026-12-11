@@ -22,6 +22,21 @@ export function tapIntent(targets: ObjectId[]): Intent {
 }
 
 /**
+ * Les cartes du lot que l'on a le droit de toucher : celles qu'on contrôle ou
+ * qu'on possède. Le serveur refuse tout geste sur la carte d'un autre
+ * (`FREE_INTENTS` est vide) ; les gestes rapides — double-clic, raccourcis —
+ * écartent donc ces cartes d'avance plutôt que d'essuyer un refus.
+ */
+export function ownTargets(targets: ObjectId[]): ObjectId[] {
+  const { cards, mySeat } = useGame.getState();
+  if (mySeat === null) return [];
+  return targets.filter((id) => {
+    const c = cards.get(id);
+    return c !== undefined && (c.controller === mySeat || c.owner === mySeat);
+  });
+}
+
+/**
  * Cibles d'un geste porté sur une carte : la sélection entière si la carte en
  * fait partie, la carte seule sinon.
  */

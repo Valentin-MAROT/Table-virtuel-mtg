@@ -142,6 +142,16 @@ function assertMayTouch(obj: GameObjectState, seat: SeatId, intent: Intent): voi
 }
 
 /**
+ * Une étiquette ne se touche que par celui qui l'a posée : elle sert souvent de
+ * compteur, et les compteurs d'un autre ne sont pas à nous. Celle d'un joueur
+ * qui a quitté la table reste en revanche à tous, pour qu'on puisse la retirer.
+ */
+function assertOwnLabel(state: GameState, label: Label, seat: SeatId): void {
+  if (label.owner === seat || !state.seats.has(label.owner)) return;
+  throw new IntentError('ERR_NOT_YOURS', "Cette étiquette est celle d'un autre joueur.");
+}
+
+/**
  * Une carte ne rejoint une zone cachée que chez son propriétaire : sinon on
  * pourrait ranger la carte d'un adversaire dans sa propre main, ou cacher la
  * sienne dans celle d'un autre.
@@ -1106,6 +1116,7 @@ function applyIntentCore(
 
     case 'UNTAP_ALL': {
       const target = intent.seat ?? seatId;
+      if (target !== seatId) throw new IntentError('ERR_NOT_YOURS', 'On ne dégage que ses propres permanents.');
       const changed = [...state.objects.values()].filter(
         (o) => o.zone.kind === 'BATTLEFIELD' && o.controller === target && o.tapped,
       );
@@ -1554,6 +1565,7 @@ function applyIntentCore(
     case 'MOVE_LABEL': {
       const label = state.labels.get(intent.labelId);
       if (!label) throw new IntentError('ERR_UNKNOWN_OBJECT', 'Étiquette inconnue.');
+      assertOwnLabel(state, label, seatId);
       const previous = { x: label.x, y: label.y };
       label.x = intent.x;
       label.y = intent.y;
@@ -1573,6 +1585,7 @@ function applyIntentCore(
     case 'SET_LABEL': {
       const label = state.labels.get(intent.labelId);
       if (!label) throw new IntentError('ERR_UNKNOWN_OBJECT', 'Étiquette inconnue.');
+      assertOwnLabel(state, label, seatId);
       const previous: Label = { ...label };
 
       if (intent.text !== undefined) label.text = intent.text;
@@ -1602,6 +1615,7 @@ function applyIntentCore(
     case 'REMOVE_LABEL': {
       const label = state.labels.get(intent.labelId);
       if (!label) throw new IntentError('ERR_UNKNOWN_OBJECT', 'Étiquette inconnue.');
+      assertOwnLabel(state, label, seatId);
       state.labels.delete(label.id);
       return {
         emissions: [{ audience: ALL, build: () => ({ type: 'LABEL_REMOVED', labelId: label.id }) }],

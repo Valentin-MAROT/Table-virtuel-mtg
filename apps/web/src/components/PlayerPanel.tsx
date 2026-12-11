@@ -191,14 +191,9 @@ export function PlayerPanel(): React.ReactElement | null {
                 }
               });
             }}
-            // La molette ajuste d'un point par cran, dans le même cumul que les
-            // boutons : une rafale de crans ne fait qu'une ligne de journal.
-            onWheel={(event) => {
-              if (event.deltaY === 0) return;
-              event.stopPropagation();
-              queueLifeChange(me.id, event.deltaY < 0 ? 1 : -1, send);
-            }}
-            title="Saisir le total (molette : ±1)"
+            // Pas de molette : un défilement passé sur le total le modifiait
+            // sans qu'on l'ait voulu. Boutons − et +, ou saisie du total.
+            title="Saisir le total"
             type="button"
           >
             {shownLife}

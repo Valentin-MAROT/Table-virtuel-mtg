@@ -716,7 +716,8 @@ describe('taxe de commandant', () => {
     b.frames.length = 0;
 
     // §6.6 : « corrigible à la main via SET_PLAYER_COUNTER de kind commander_tax:<objectId> ».
-    await room.handleIntent(b, 'fix', {
+    // Par son propriétaire : on ne corrige pas les compteurs d'un autre.
+    await room.handleIntent(a, 'fix', {
       type: 'SET_PLAYER_COUNTER',
       seat: 'seat_0',
       kind: `commander_tax:${commander}`,

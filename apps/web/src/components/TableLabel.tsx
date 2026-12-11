@@ -146,8 +146,17 @@ function Value({
 }: {
   shape: Shape;
   color: string;
-  onChange: (value: string) => void;
+  /** Absent sur l'étiquette d'un autre joueur : la valeur se lit, sans − ni +. */
+  onChange?: (value: string) => void;
 }): React.ReactElement | null {
+  if (!onChange && (shape.kind === 'number' || shape.kind === 'pair')) {
+    return (
+      <span className="text-sm font-semibold leading-none" style={{ color }}>
+        {shape.kind === 'number' ? shape.n : `${shape.left}/${shape.right}`}
+      </span>
+    );
+  }
+  if (!onChange) onChange = () => {};
   if (shape.kind === 'number') {
     return <Step color={color} onChange={(n) => onChange(String(n))} value={shape.n} />;
   }
@@ -212,6 +221,14 @@ export function TableLabel({
   };
   const send = useGame((s) => s.send);
   const beginAttach = useGame((s) => s.beginAttach);
+  /*
+   * L'étiquette d'un autre joueur se lit et ne se touche pas : elle sert
+   * souvent de compteur, et le serveur réserve chaque étiquette à qui l'a
+   * posée — sauf si celui-ci a quitté la table.
+   */
+  const readOnly = useGame(
+    (s) => s.mySeat !== label.owner && s.seats.some((seat) => seat.id === label.owner),
+  );
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(label.text);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -476,19 +493,19 @@ export function TableLabel({
           ...(label.attachedTo ? { boxShadow: '0 0 0 1px #38bdf8aa' } : {}),
         }}
         data-test="table-label"
-        onPointerDown={onPointerDown}
+        onPointerDown={readOnly ? (event) => event.stopPropagation() : onPointerDown}
         onContextMenu={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          setMenu({ x: event.clientX, y: event.clientY });
+          if (!readOnly) setMenu({ x: event.clientX, y: event.clientY });
         }}
-        title="Glisser pour déplacer · clic droit pour le menu"
+        title={readOnly ? 'Étiquette d’un autre joueur' : 'Glisser pour déplacer · clic droit pour le menu'}
       >
         <div className="flex items-center gap-2 px-2.5 py-1.5">
           {shape.kind !== 'none' && (
             <Value
               color={label.color ?? '#fbbf24'}
-              onChange={(value) => send({ type: 'SET_LABEL', labelId: label.id, value })}
+              {...(readOnly ? {} : { onChange: (value: string) => send({ type: 'SET_LABEL', labelId: label.id, value }) })}
               shape={shape}
             />
           )}
@@ -511,10 +528,10 @@ export function TableLabel({
             />
           ) : (
             <span
-              className="cursor-text whitespace-nowrap text-xs text-slate-200"
+              className={`${readOnly ? '' : 'cursor-text '}whitespace-nowrap text-xs text-slate-200`}
               onDoubleClick={(event) => {
                 event.stopPropagation();
-                setEditing(true);
+                if (!readOnly) setEditing(true);
               }}
             >
               {label.text}
