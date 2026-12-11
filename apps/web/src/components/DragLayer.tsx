@@ -59,10 +59,39 @@ export function startCardDrag(card: CardView, event: React.PointerEvent): void {
    * avant reste un glisser-déposer, comme à la souris.
    */
   if (event.pointerType === 'touch') {
-    const { clientX: x, clientY: y } = event;
-    window.setTimeout(() => {
+    const { clientX: x, clientY: y, pointerId } = event;
+    let pressed = false;
+    /*
+     * **Toucher sans glisser ouvre la feuille de la carte.**
+     *
+     * À la souris, un clic sélectionne et le clic droit ouvre le menu. Au
+     * doigt, il n'y a ni clic droit ni survol : l'aperçu agrandi et les
+     * actions n'auraient d'autre porte que l'appui long, qu'on ne devine pas.
+     * Le toucher simple ouvre donc les deux à la fois — la carte en grand, et
+     * ce qu'on peut en faire (`CardMenu` en feuille, voir `useTouchUi`).
+     *
+     * Cet écouteur est posé **avant** celui de `DragLayer`, qui ne s'installe
+     * qu'au rendu suivant : il voit donc encore `drag.moved` au relâchement.
+     */
+    const release = (up: PointerEvent): void => {
+      if (up.pointerId !== pointerId) return;
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+      window.clearTimeout(timer);
+      if (pressed || up.type === 'pointercancel') return;
+      const state = useGame.getState();
+      // Un pincement a pu reprendre le geste (`drag` vidé), ou le doigt a glissé.
+      if (state.drag?.cardId !== card.id || state.drag.moved) return;
+      // Le `click` qui suit tomberait sur le voile du menu et le refermerait.
+      menuGuardUntil = Date.now() + 400;
+      state.openMenu({ kind: 'CARD', card: state.cards.get(card.id) ?? card, x: up.clientX, y: up.clientY });
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    const timer = window.setTimeout(() => {
       const state = useGame.getState();
       if (state.drag?.cardId !== card.id || state.drag.moved) return;
+      pressed = true;
       state.endDrag();
       lastDropAt = Date.now(); // le relâchement qui suit n'est pas un clic
       // Le menu ouvert pose un fond qui se ferme au clic : le `contextmenu` de
@@ -398,6 +427,18 @@ export function DragLayer(): React.ReactElement | null {
 
       // Un clic sans déplacement n'est pas un dépôt : on laisse passer le clic.
       if (!current.moved) return;
+      /*
+       * Un geste **annulé** n'est pas un dépôt non plus. Au doigt, le navigateur
+       * reprend le geste quand il décide de faire défiler — le rail de main,
+       * balayé de côté — et l'endroit où il l'a repris n'est pas celui où l'on
+       * voulait poser la carte. Elle reste où elle était.
+       */
+      if (event.type === 'pointercancel') {
+        markZone(null, null);
+        if (hint.current) hint.current.style.display = 'none';
+        if (slot.current) slot.current.style.display = 'none';
+        return;
+      }
       lastDropAt = Date.now();
 
       markZone(null, null);

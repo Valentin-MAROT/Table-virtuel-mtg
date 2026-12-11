@@ -162,3 +162,42 @@ body {
   .cue-halo { animation: none; opacity: 0.8; }
   .cue-pop { animation: none; }
 }
+
+/* Une colonne qui défile sans barre visible : les rails du format compact. */
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+
+/**
+ * Au doigt (`touch-ui`, posé par `RoomPage` quand le pointeur est grossier).
+ *
+ * - Pas de bulle « copier / enregistrer l'image » à l'appui long sur iOS : l'appui
+ *   long ouvre nos menus, pas celui du système.
+ * - Pas de sélection de texte au doigt sur la table, hors champs de saisie.
+ * - Pas de flash gris sur ce qu'on touche : les boutons ont déjà leur `active:`.
+ */
+.touch-ui {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.touch-ui input,
+.touch-ui textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/*
+ * Dans la feuille d'une carte, les boutons − et + des marqueurs passent à la
+ * taille d'un doigt. Ils sont écrits pour le menu flottant, à 24 px.
+ */
+.card-sheet [data-test='counter-minus'],
+.card-sheet [data-test='counter-plus'],
+.card-sheet [data-test='counter-remove'] {
+  height: 2.5rem;
+  min-width: 2.5rem;
+}
+.card-sheet [data-test='counter-edit'] {
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}

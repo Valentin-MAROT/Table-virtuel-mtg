@@ -11,6 +11,7 @@ import { rotateToBottom, toShared, toView, type Cell } from '../lib/seatView.js'
 import { handRailHeight } from '../lib/handMetrics.js';
 import { groupOf, ownTargets, tapIntent } from '../lib/tap.js';
 import { findDropTarget } from '../lib/drag.js';
+import { TOUCH_DRAG_THRESHOLD, isCompactViewport, useTouchUi } from '../lib/touch.js';
 
 
 /** Agrandissement maximal : une carte n'a pas à dépasser sa taille de référence. */
@@ -83,8 +84,16 @@ const TOP_BAR_HEIGHT = 60;
  * écran elle s'en réservait une qu'elle n'utilisait pas.
  */
 function handHeight(): number {
+  // En format compact, le rail est posé au ras du bord : il ne lui faut que sa
+  // propre hauteur, sans la marge du survol.
+  if (isCompactViewport(window.innerWidth, window.innerHeight)) {
+    return handRailHeight(window.innerWidth, window.innerHeight) + 4;
+  }
   return handRailHeight(window.innerWidth, window.innerHeight) + 12;
 }
+
+/** Ce que la caméra cadre d'un coup : un siège, ou la table entière. */
+export type FocusTarget = { seat: string } | 'all';
 
 /**
  * Plan de table : pan, zoom, et disposition des zones de chaque joueur. Le siège
@@ -163,6 +172,22 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
   const suppressMenu = useRef(false);
   const lassoSvg = useRef<SVGSVGElement>(null);
   const lastCursorAt = useRef(0);
+  const touchUi = useTouchUi();
+  /**
+   * Les doigts posés sur la table, et le geste qu'ils font.
+   *
+   * Un doigt sur le fond déplace la caméra — au doigt, il n'y a pas de bouton
+   * droit, et le lasso du bouton gauche n'a pas d'équivalent naturel. Deux
+   * doigts pincent et déplacent à la fois, où qu'ils se posent : sur une carte
+   * comme sur le fond. Rien de tout cela ne passe par React avant
+   * `setView` : ce sont des positions de doigts, pas de l'état de partie.
+   */
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<
+    | { kind: 'pan'; id: number; startX: number; startY: number; viewX: number; viewY: number; moved: boolean }
+    | { kind: 'pinch'; dist: number; midX: number; midY: number; view: { scale: number; x: number; y: number } }
+    | null
+  >(null);
 
   /**
    * Echap annule une attente d'accrochage. Le gestionnaire global des
@@ -250,6 +275,13 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
       y: clampAxis(next.y, free.top, free.height, span.height),
     };
   }
+
+  // Les écouteurs de doigts sont posés une fois, sur la fenêtre : ils lisent
+  // la vue et les bornes du rendu courant à travers ces références.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const clampRef = useRef(clampView);
+  clampRef.current = clampView;
 
   /**
    * Origine de chaque panneau dans le monde partagé. Elle sert à situer une
@@ -344,6 +376,20 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
       return;
     }
     if (event.button !== 0 && event.button !== 1 && event.button !== 2) return;
+    // Au doigt, le fond se déplace : voir `touches`.
+    if (event.pointerType === 'touch') {
+      if (touches.current.size !== 1) return;
+      gesture.current = {
+        kind: 'pan',
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        viewX: viewRef.current.x,
+        viewY: viewRef.current.y,
+        moved: false,
+      };
+      return;
+    }
     const selecting = event.button === 0;
     // Le bouton droit prend la main sur tout le reste : une carte ne doit pas
     // avaler le geste de caméra sous prétexte qu'on a commencé sur elle.
@@ -609,6 +655,102 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
   }
 
   /**
+   * Un doigt se pose sur la table, en **capture** : avant la carte qu'il touche.
+   *
+   * Le premier doigt passe son chemin — vers une carte, qui le prend pour un
+   * glisser-déposer, ou vers le fond, qui le prend pour un déplacement. Le
+   * second, lui, est arrêté ici : il ouvre un pincement, et le glissement que
+   * le premier avait peut-être commencé sur une carte est abandonné. Sans
+   * cela, poser deux doigts sur un terrain chargé déplaçait une carte au lieu
+   * de zoomer.
+   */
+  function onTouchDownCapture(event: React.PointerEvent): void {
+    if ((event.target as HTMLElement).closest('button, a, input, select, textarea, [role="button"]')) return;
+    touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.current.size < 2) return;
+    event.stopPropagation();
+    if (touches.current.size > 2) return;
+    const state = useGame.getState();
+    if (state.drag) state.endDrag();
+    const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    gesture.current = {
+      kind: 'pinch',
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+      view: viewRef.current,
+    };
+  }
+
+  useEffect(() => {
+    const move = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch' || !touches.current.has(event.pointerId)) return;
+      touches.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const g = gesture.current;
+      if (!g) return;
+      if (g.kind === 'pan') {
+        if (event.pointerId !== g.id) return;
+        const dx = event.clientX - g.startX;
+        const dy = event.clientY - g.startY;
+        if (!g.moved && Math.hypot(dx, dy) <= TOUCH_DRAG_THRESHOLD) return;
+        g.moved = true;
+        setView((v) => clampRef.current({ ...v, x: g.viewX + dx, y: g.viewY + dy }, { keepScale: true }));
+        return;
+      }
+      const rect = surface.current?.getBoundingClientRect();
+      const points = [...touches.current.values()];
+      if (!rect || points.length < 2) return;
+      const [a, b] = points as [{ x: number; y: number }, { x: number; y: number }];
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      const start = g.view;
+      // Même logique que la molette (`zoomAt`) : l'échelle d'abord, bornée ;
+      // puis le point du monde qui était sous les doigts au départ revient sous
+      // leur milieu actuel — ce qui fait aussi le déplacement à deux doigts.
+      const scale = clampRef.current({ ...start, scale: (start.scale * dist) / g.dist }).scale;
+      const worldX = (g.midX - rect.left - start.x) / start.scale;
+      const worldY = (g.midY - rect.top - start.y) / start.scale;
+      setView(
+        clampRef.current({ scale, x: midX - rect.left - worldX * scale, y: midY - rect.top - worldY * scale }),
+      );
+    };
+    const up = (event: PointerEvent): void => {
+      if (!touches.current.delete(event.pointerId)) return;
+      const g = gesture.current;
+      if (g?.kind === 'pan' && g.id === event.pointerId) {
+        gesture.current = null;
+        // Un toucher net sur le fond défait la sélection, comme un clic.
+        if (!g.moved && event.type === 'pointerup') useGame.getState().setSelection(new Set());
+        return;
+      }
+      if (g?.kind === 'pinch' && touches.current.size < 2) {
+        // Le doigt qui reste reprend le déplacement là où il est, sans saut.
+        const rest = [...touches.current.entries()][0];
+        gesture.current = rest
+          ? {
+              kind: 'pan',
+              id: rest[0],
+              startX: rest[1].x,
+              startY: rest[1].y,
+              viewX: viewRef.current.x,
+              viewY: viewRef.current.y,
+              moved: true,
+            }
+          : null;
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+
+  /**
    * Recentre le plan dans l'espace réellement libre : les panneaux flottants
    * (journal à gauche, panneau joueur à droite, barre du haut, main en bas) sont
    * en position fixe, et une table qui passerait dessous serait inatteignable au
@@ -683,8 +825,20 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
    * qu'il promet de montrer. Il ne sert plus qu'à parer un cadre dégénéré.
    */
   function focusOnMe(): void {
+    focusOnSeat(mySeat ?? '');
+  }
+
+  /**
+   * Le même cadrage, sur n'importe quel siège.
+   *
+   * Sur un téléphone, la table entière ne se lit pas : à quatre joueurs, une
+   * carte y fait dix pixels. On regarde donc **un plateau à la fois** — le sien,
+   * ou celui d'un adversaire choisi —, et la vue d'ensemble reste à un toucher
+   * (`SeatFocusBar`).
+   */
+  function focusOnSeat(seatId: string): void {
     const rect = surface.current?.getBoundingClientRect();
-    const index = ordered.indexOf(mySeat ?? '');
+    const index = ordered.indexOf(seatId);
     const pos = index >= 0 ? viewPositions[index] : undefined;
     if (!rect || !pos) return recenter();
 
@@ -705,6 +859,15 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
       y: free.top + free.height - (panelY + PANEL_HEIGHT) * scale,
     });
   }
+
+  // La barre des sièges vit hors du plan (dans le HUD de `RoomPage`) : elle
+  // passe par cette passerelle, comme le journal pour la mise en évidence.
+  useEffect(() => {
+    focusSetter = (target) => (target === 'all' ? recenter() : focusOnSeat(target.seat));
+    return () => {
+      focusSetter = null;
+    };
+  });
 
   /**
    * Cadrage initial, posé une seule fois — et seulement quand tout ce qu'il
@@ -732,7 +895,8 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
       // Dès qu'on n'est plus seul, l'ouverture montre toute la table : un
       // adversaire hors du cadre, c'est un plateau qu'on ne lit pas (voir
       // `framedAtStart`). Seul, on cadre son propre panneau.
-      if (ordered.length >= 2) recenter();
+      // Sur un téléphone, la table entière est illisible : on commence chez soi.
+      if (ordered.length >= 2 && !isCompactViewport(window.innerWidth, window.innerHeight)) recenter();
       else focusOnMe();
     };
     tryFrame();
@@ -763,7 +927,8 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
     const before = lastStatus.current;
     lastStatus.current = roomStatus;
     if (roomStatus !== 'PLAYING' || before === 'PLAYING' || before === undefined) return;
-    if (ordered.length >= 2) recenter();
+    if (isCompactViewport(window.innerWidth, window.innerHeight)) focusOnMe();
+    else if (ordered.length >= 2) recenter();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomStatus]);
 
@@ -823,7 +988,8 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
         if (event.button !== 2) onSurfacePointerDown(event);
       }}
       onPointerDownCapture={(event) => {
-        if (event.button === 2) onSurfacePointerDown(event);
+        if (event.pointerType === 'touch') onTouchDownCapture(event);
+        else if (event.button === 2) onSurfacePointerDown(event);
       }}
       onPointerMove={onPointerMove}
       onWheel={onWheel}
@@ -1055,6 +1221,8 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
         moi » : les deux boutons montent alors au-dessus d'elle, de la hauteur
         qu'elle publie (`--mana-pool-h`, voir `ManaPool`).
       */}
+      {/* Au doigt, la barre des sièges (`SeatFocusBar`) les remplace. */}
+      {!touchUi && (
       <div className="fixed bottom-3 left-3 z-30 flex gap-2 max-[899px]:bottom-[calc(var(--mana-pool-h,0px)+1.25rem)]">
         <button
           className="rounded border border-edge bg-panel/80 px-2 py-1 text-xs text-slate-400 hover:text-slate-200"
@@ -1073,6 +1241,7 @@ export const Table = memo(function Table({ readOnly = false }: { readOnly?: bool
           Recentrer sur moi
         </button>
       </div>
+      )}
 
       {/*
         Indicateur d'attente d'accrochage. Il est en `fixed` : il doit rester
@@ -1233,6 +1402,12 @@ function tableSpan(positions: Array<{ col: number; row: number }>): { width: num
   return { width: cols * (PANEL_WIDTH + GAP) - GAP, height: rows * (PANEL_HEIGHT + GAP) - GAP };
 }
 
+/** Passerelle de cadrage, pour la barre des sièges (`SeatFocusBar`). */
+let focusSetter: ((target: FocusTarget) => void) | null = null;
+export function focusTable(target: FocusTarget): void {
+  focusSetter?.(target);
+}
+
 /** Passerelle de mise en évidence depuis le journal, sans prop-drilling. */
 let highlightSetter: ((ids: string[]) => void) | null = null;
 export function highlightCards(ids: string[]): void {
@@ -1362,6 +1537,26 @@ function CursorLayer({ shared, view }: { shared: Cell[]; view: Cell[] }): React.
  * celle du bouton d'escamotage.
  */
 function freeArea(rect: DOMRect): { left: number; top: number; width: number; height: number } {
+  /*
+   * Format compact (téléphone en paysage) : la barre du haut n'existe plus,
+   * ses boutons sont rangés dans deux rails verticaux, à gauche et à droite —
+   * en paysage, c'est la largeur qui est en trop, pas la hauteur. On mesure
+   * les rails rendus plutôt que de supposer leur largeur : elle dépend des
+   * marges de sécurité de l'écran (encoche), que seul le CSS connaît.
+   */
+  if (isCompactViewport(window.innerWidth, window.innerHeight)) {
+    const leftRail = document.querySelector('[data-hud="left-rail"]')?.getBoundingClientRect();
+    const rightRail = document.querySelector('[data-hud="right-rail"]')?.getBoundingClientRect();
+    const left = (leftRail?.right ?? 0) + 4;
+    const right = rightRail ? rect.width - rightRail.left + 4 : 8;
+    const top = 4;
+    return {
+      left,
+      top,
+      width: Math.max(120, rect.width - left - right),
+      height: Math.max(120, rect.height - top - handHeight()),
+    };
+  }
   const narrow = rect.width < NARROW_WIDTH;
   const left = narrow ? 12 : SIDE_LOG_WIDTH;
   const right = narrow ? 12 : SIDE_PANEL_WIDTH;

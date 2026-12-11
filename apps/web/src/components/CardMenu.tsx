@@ -43,6 +43,8 @@ import { declareAttack, startPick } from '../lib/arrows.js';
 import { alignPositions } from '../lib/align.js';
 import { isCommander } from '../lib/commanders.js';
 import { menuJustOpenedByTouch } from './DragLayer.js';
+import { CardSheet, SheetEntries } from './CardSheet.js';
+import { useTouchUi } from '../lib/touch.js';
 
 /**
  * Valeur de mana lue sur le coût, et l'aveu qu'on n'en est pas sûr.
@@ -641,6 +643,7 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
   /** La catégorie dont le tiroir est ouvert, et l'ancre qui le positionne. */
   const [openSub, setOpenSub] = useState<{ label: string; rect: DOMRect } | null>(null);
   const { ref, style } = useMenuPlacement(x, y);
+  const touch = useTouchUi();
   /*
    * La carte **vivante** du store, et non celle que l'ouvreur nous a passée :
    * les boutons − et + du bloc des marqueurs agissent sans refermer le menu, il
@@ -2106,70 +2109,8 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
         ])
       : entries;
 
-  return (
-    <>
-      <div
-        className="fixed inset-0 z-40"
-        onClick={() => menuJustOpenedByTouch() || onClose()}
-        onPointerDown={() => menuJustOpenedByTouch() || onClose()}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          if (!menuJustOpenedByTouch()) onClose();
-        }}
-      />
-      <div
-        ref={ref}
-        className="scrollbar-thin fixed z-50 w-60 sm:w-64 rounded-xl border border-slate-700/80 bg-slate-900/95 py-1.5 shadow-2xl shadow-black/80 backdrop-blur-xl"
-        data-test="card-menu"
-        style={style}
-        // Le tiroir est positionné sur l'ancre relevée à son ouverture : un menu
-        // assez haut pour défiler la ferait mentir, et le tiroir flotterait à
-        // côté d'une ligne qui n'est plus là. On le referme plutôt.
-        onScroll={() => setOpenSub(null)}
-        // Ouvert par un appui long, le menu apparaît sous le doigt : le clic
-        // émis au lever tomberait sur la première entrée et la déclencherait.
-        // On l'arrête ici, en capture, avant qu'aucune entrée ne le voie.
-        onClickCapture={(event) => {
-          if (!menuJustOpenedByTouch()) return;
-          event.stopPropagation();
-          event.preventDefault();
-        }}
-      >
-        <div className="border-b border-slate-800 px-3 py-1.5 flex items-center justify-between gap-2">
-          <p className="truncate text-xs font-semibold text-slate-100">
-            {card.faceDown === false
-              ? (localizedCardName(
-                  localizedCard(card.scryfallId, language),
-                  cardName(card.scryfallId),
-                ) ?? cardName(card.scryfallId))
-              : t('card.faceDown')}
-          </p>
-          {targets.length > 1 && (
-            <span
-              data-test="card-menu-count"
-              data-count={targets.length}
-              className="shrink-0 rounded bg-sky-950/80 border border-sky-800/60 px-1.5 py-0.5 text-[10px] font-medium text-sky-300"
-            >
-              {t('card.selectedCount', { count: targets.length })}
-            </span>
-          )}
-        </div>
-
-        {/*
-          Les marqueurs déjà posés, un par un, avec leur nom.
-
-          C'est le manque que signalait l'utilisateur : le menu ne savait que
-          *poser*, jamais atteindre ce qui était là. Un mot-clé n'avait même pas
-          de − à décrémenter, et restait sur le permanent pour la partie.
-
-          Chaque ligne agit sur **cette carte seule**, jamais sur la sélection :
-          « retirer loyauté » n'a aucun sens sur les huit terrains qu'on venait
-          d'attraper au lasso, et la liste affichée est celle de cette carte-ci.
-          Le menu ne se referme pas sur − et + : on ajuste souvent de plusieurs
-          crans d'affilée, et le nombre suit l'écho du serveur.
-        */}
-        {/* Chez un autre, les marqueurs se lisent sur la carte, pas ici. */}
-        {live.counters.length > 0 && !foreignCard && (
+  // Chez un autre, les marqueurs se lisent sur la carte, pas ici.
+  const countersBlock = live.counters.length > 0 && !foreignCard && (
           <div className="border-b border-slate-800 px-2 py-1.5" data-test="card-counters">
             <p className="px-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {t('card.countersOnThis')}
@@ -2245,7 +2186,82 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
               );
             })}
           </div>
-        )}
+        );
+  const title = card.faceDown === false
+      ? (localizedCardName(localizedCard(card.scryfallId, language), cardName(card.scryfallId)) ??
+        cardName(card.scryfallId))
+      : t('card.faceDown');
+  const countBadge = targets.length > 1 && (
+    <span
+      data-test="card-menu-count"
+      data-count={targets.length}
+      className="shrink-0 rounded bg-sky-950/80 border border-sky-800/60 px-1.5 py-0.5 text-[10px] font-medium text-sky-300"
+    >
+      {t('card.selectedCount', { count: targets.length })}
+    </span>
+  );
+
+  /*
+   * Au doigt, le même menu devient une feuille : la carte en grand à gauche,
+   * les actions à droite, en lignes de 44 px. Voir `CardSheet`.
+   */
+  if (touch) {
+    return (
+      <CardSheet badge={countBadge} card={live} onClose={onClose} title={title ?? ''}>
+        {countersBlock}
+        <SheetEntries entries={shownEntries} />
+      </CardSheet>
+    );
+  }
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-40"
+        onClick={() => menuJustOpenedByTouch() || onClose()}
+        onPointerDown={() => menuJustOpenedByTouch() || onClose()}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          if (!menuJustOpenedByTouch()) onClose();
+        }}
+      />
+      <div
+        ref={ref}
+        className="scrollbar-thin fixed z-50 w-60 sm:w-64 rounded-xl border border-slate-700/80 bg-slate-900/95 py-1.5 shadow-2xl shadow-black/80 backdrop-blur-xl"
+        data-test="card-menu"
+        style={style}
+        // Le tiroir est positionné sur l'ancre relevée à son ouverture : un menu
+        // assez haut pour défiler la ferait mentir, et le tiroir flotterait à
+        // côté d'une ligne qui n'est plus là. On le referme plutôt.
+        onScroll={() => setOpenSub(null)}
+        // Ouvert par un appui long, le menu apparaît sous le doigt : le clic
+        // émis au lever tomberait sur la première entrée et la déclencherait.
+        // On l'arrête ici, en capture, avant qu'aucune entrée ne le voie.
+        onClickCapture={(event) => {
+          if (!menuJustOpenedByTouch()) return;
+          event.stopPropagation();
+          event.preventDefault();
+        }}
+      >
+        <div className="border-b border-slate-800 px-3 py-1.5 flex items-center justify-between gap-2">
+          <p className="truncate text-xs font-semibold text-slate-100">{title}</p>
+          {countBadge}
+        </div>
+
+        {/*
+          Les marqueurs déjà posés, un par un, avec leur nom.
+
+          C'est le manque que signalait l'utilisateur : le menu ne savait que
+          *poser*, jamais atteindre ce qui était là. Un mot-clé n'avait même pas
+          de − à décrémenter, et restait sur le permanent pour la partie.
+
+          Chaque ligne agit sur **cette carte seule**, jamais sur la sélection :
+          « retirer loyauté » n'a aucun sens sur les huit terrains qu'on venait
+          d'attraper au lasso, et la liste affichée est celle de cette carte-ci.
+          Le menu ne se referme pas sur − et + : on ajuste souvent de plusieurs
+          crans d'affilée, et le nombre suit l'écho du serveur.
+        */}
+        {countersBlock}
         {shownEntries.map((entry) => (
           <EntryButton
             key={entry.label}

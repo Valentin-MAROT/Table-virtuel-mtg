@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useGame } from '../store/game.js';
 import { sortedHand } from '../lib/handSort.js';
 import { cardMeta } from '../lib/cards.js';
@@ -48,16 +48,36 @@ const SECONDARY =
 const PRIMARY_ACTIVE =
   'rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-white ring-2 ring-emerald-400/60 shadow-lg shadow-emerald-950/70 hover:from-emerald-500 hover:to-teal-500 transition-all active:scale-95 motion-safe:animate-pulse';
 
+/**
+ * Rail vertical du format compact (téléphone en paysage).
+ *
+ * Les mêmes boutons, empilés dans une colonne étroite à droite de l'écran : en
+ * paysage, la hauteur manque et la largeur abonde, et une barre horizontale de
+ * six boutons ne tenait pas dans 844 px à côté de ceux de gauche. Les lignes
+ * font 44 px, la cible minimale d'un doigt ; les menus s'ouvrent **à gauche**
+ * du rail, sur toute la hauteur, au lieu de tomber sous un bouton qui peut
+ * être tout en bas.
+ */
+const RailContext = createContext(false);
+const RAIL_PRIMARY =
+  'w-full min-h-11 rounded-lg border border-slate-700 bg-slate-800/90 px-1.5 py-1 text-xs font-semibold leading-tight text-slate-100 shadow-sm backdrop-blur active:scale-95 active:bg-slate-700';
+const RAIL_SECONDARY =
+  'w-full min-h-11 rounded-lg border border-slate-750 bg-slate-900/80 px-1.5 py-1 text-xs font-medium leading-tight text-slate-200 shadow-sm backdrop-blur active:scale-95 active:bg-slate-800';
+const RAIL_ACTIVE =
+  'w-full min-h-11 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-1.5 py-1 text-xs font-bold leading-tight text-white ring-2 ring-emerald-400/60 shadow-lg shadow-emerald-950/70 active:scale-95';
+
 export function Toolbar({
   onCreateToken,
   onQuickToken,
   onOpenHelp,
   onOpenSettings,
+  rail = false,
 }: {
   onCreateToken: () => void;
   onQuickToken: (name: string) => void;
   onOpenHelp: () => void;
   onOpenSettings: () => void;
+  rail?: boolean;
 }): React.ReactElement {
   const t = useT();
   const send = useGame((s) => s.send);
@@ -69,14 +89,32 @@ export function Toolbar({
   const [menu, setMenu] = useState<'none' | 'create' | 'actions'>('none');
 
   const close = (): void => setMenu('none');
+  const primary = rail ? RAIL_PRIMARY : PRIMARY;
+  const secondary = rail ? RAIL_SECONDARY : SECONDARY;
 
   return (
-    <div className="pointer-events-auto flex items-start gap-2">
-      <button className={PRIMARY} onClick={() => send({ type: 'UNTAP_ALL' })}>
-        Tout dégager
-      </button>
-      <button className={PRIMARY} onClick={() => send({ type: 'DRAW', count: 1 })}>
+    <RailContext.Provider value={rail}>
+    <div className={rail ? 'pointer-events-auto flex w-full flex-col gap-1.5' : 'pointer-events-auto flex items-start gap-2'}>
+      <button className={primary} onClick={() => send({ type: 'DRAW', count: 1 })}>
         Piocher
+      </button>
+      {/*
+        En rail, « Passer le tour » monte juste sous « Piocher » : ce sont les
+        deux gestes de chaque tour, et ils doivent tomber sous le pouce sans
+        chercher.
+      */}
+      {rail && (
+        <button
+          className={myTurn ? RAIL_ACTIVE : RAIL_PRIMARY}
+          data-test="end-turn"
+          onClick={() => send({ type: 'END_TURN' })}
+          title={myTurn ? 'Passer la main au joueur suivant' : "Ce n'est pas votre tour"}
+        >
+          Passer le tour
+        </button>
+      )}
+      <button className={primary} onClick={() => send({ type: 'UNTAP_ALL' })}>
+        Tout dégager
       </button>
       {/*
         Passer le tour était enterré dans le menu « Actions » et dans le menu du
@@ -84,6 +122,7 @@ export function Toolbar({
         d'être sous la main, à côté de « Piocher ». Il se met en avant quand
         c'est à nous — c'est à ce moment-là qu'on le cherche.
       */}
+      {!rail && (
       <button
         className={myTurn ? PRIMARY_ACTIVE : PRIMARY}
         data-test="end-turn"
@@ -92,6 +131,7 @@ export function Toolbar({
       >
         Passer le tour
       </button>
+      )}
 
       {/*
         **Annuler n'existait qu'au clavier.** `Ctrl+Z` marchait depuis toujours,
@@ -109,7 +149,7 @@ export function Toolbar({
         pour être lu — c'est un meilleur retour qu'un bouton éteint et muet.
       */}
       <button
-        className={SECONDARY}
+        className={secondary}
         data-test="undo"
         onClick={() => send({ type: 'UNDO_LAST' })}
         title="Annuler la dernière action (Ctrl+Z)"
@@ -119,7 +159,7 @@ export function Toolbar({
 
       <div className="relative">
         <button
-          className={SECONDARY}
+          className={secondary}
           onClick={() => setMenu((m) => (m === 'create' ? 'none' : 'create'))}
         >
           Créer ▾
@@ -200,7 +240,7 @@ export function Toolbar({
 
       <div className="relative">
         <button
-          className={SECONDARY}
+          className={secondary}
           onClick={() => setMenu((m) => (m === 'actions' ? 'none' : 'actions'))}
         >
           Actions ▾
@@ -509,6 +549,7 @@ export function Toolbar({
         )}
       </div>
     </div>
+    </RailContext.Provider>
   );
 }
 
@@ -521,9 +562,10 @@ function Menu({ children, onClose }: { children: React.ReactNode; onClose: () =>
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  const rail = useContext(RailContext);
   return (
     <>
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div className={`fixed inset-0 z-40 ${rail ? 'bg-slate-950/40' : ''}`} onClick={onClose} />
       {/*
         Borné à la fenêtre, et défilant : le menu Actions compte une vingtaine
         d'entrées, et sur un portable (650 px utiles) les dernières — Concéder,
@@ -531,7 +573,11 @@ function Menu({ children, onClose }: { children: React.ReactNode; onClose: () =>
         `z-40` : au-dessus du rail de main (`z-20`) et de la réserve de mana
         (`z-30`), qui le recouvraient.
       */}
-      <div className="scrollbar-thin absolute right-0 z-40 mt-1.5 max-h-[calc(100vh-4.5rem)] w-60 overflow-y-auto rounded-xl border border-slate-700/90 bg-slate-900/95 py-1.5 shadow-2xl shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100">
+      <div className={`scrollbar-thin z-40 overflow-y-auto ${
+        rail
+          ? 'fixed inset-y-2 right-[calc(var(--rail-right-w,6rem)+0.25rem)] w-64 overscroll-contain'
+          : 'absolute right-0 mt-1.5 max-h-[calc(100vh-4.5rem)] w-60'
+      } rounded-xl border border-slate-700/90 bg-slate-900/95 py-1.5 shadow-2xl shadow-black/80 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-100`}>
         {children}
       </div>
     </>
@@ -547,9 +593,12 @@ function MenuItem({
   onClick: () => void;
   danger?: boolean;
 }): React.ReactElement {
+  const rail = useContext(RailContext);
   return (
     <button
-      className={`block w-full px-3 py-1.5 text-left text-xs sm:text-sm font-medium transition-colors ${
+      className={`block w-full px-3 text-left font-medium transition-colors ${
+        rail ? 'min-h-11 py-2 text-sm' : 'py-1.5 text-xs sm:text-sm'
+      } ${
         danger ? 'text-rose-300 hover:bg-rose-950/80 hover:text-rose-100' : 'text-slate-200 hover:bg-slate-800 hover:text-white'
       }`}
       onClick={onClick}

@@ -19,6 +19,7 @@
  * n'occupe pas.
  */
 import { CARD_HEIGHT } from './cards.js';
+import { isCompactViewport } from './touch.js';
 
 /**
  * Marge haute réservée au survol.
@@ -45,7 +46,20 @@ const HEIGHT_SHARE = 0.26;
 /** Encombrement des colonnes fixes, retiré de la largeur utile du rail. */
 const SIDE_FURNITURE = 340;
 
+/**
+ * Format compact (téléphone en paysage) : la main **dépasse du bord**.
+ *
+ * Sur 390 px de haut, une main entière en prendrait le quart, et le terrain
+ * tomberait à des cartes de vingt pixels. Les cartes y sont donc posées au ras
+ * du bas, et seule leur moitié haute se voit — nom, coût, début de
+ * l'illustration : de quoi les reconnaître. On les lit en grand d'un toucher
+ * (la feuille de la carte), on les joue en les tirant vers le haut.
+ */
+export const COMPACT_HAND_SCALE = 0.5;
+export const COMPACT_HAND_VISIBLE = 62;
+
 export function handScale(viewportWidth: number, viewportHeight: number): number {
+  if (isCompactViewport(viewportWidth, viewportHeight)) return COMPACT_HAND_SCALE;
   const budget = Math.min(CARD_HEIGHT + HOVER_HEADROOM, viewportHeight * HEIGHT_SHARE);
   const byHeight = (budget - HOVER_HEADROOM) / CARD_HEIGHT;
 
@@ -62,5 +76,6 @@ export function handScale(viewportWidth: number, viewportHeight: number): number
 
 /** Hauteur totale du rail, marge de survol comprise. */
 export function handRailHeight(viewportWidth: number, viewportHeight: number): number {
+  if (isCompactViewport(viewportWidth, viewportHeight)) return COMPACT_HAND_VISIBLE;
   return Math.round(CARD_HEIGHT * handScale(viewportWidth, viewportHeight)) + HOVER_HEADROOM;
 }

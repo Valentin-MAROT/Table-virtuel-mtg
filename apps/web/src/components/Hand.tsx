@@ -6,6 +6,7 @@ import { zoneAttr } from '../lib/drag.js';
 import { HOVER_HEADROOM, handRailHeight, handScale } from '../lib/handMetrics.js';
 import { dragJustEnded, startCardDrag } from './DragLayer.js';
 import { useMulliganPending } from '../lib/mulliganPending.js';
+import { isCompactViewport, lastPointerWasTouch } from '../lib/touch.js';
 
 /**
  * Recouvrement entre deux cartes de la main, en pixels.
@@ -108,6 +109,7 @@ export function Hand({
   // Le recouvrement est exprimé à l'échelle de référence : il doit suivre la
   // carte, sinon des cartes réduites se chevaucheraient de travers.
   const overlap = overlapFor(hand.length) * scale;
+  const compact = isCompactViewport(viewport.width, viewport.height);
 
   /**
    * Sélection dans la main.
@@ -157,22 +159,40 @@ export function Hand({
     <div
       className="pointer-events-none"
       style={
-        viewport.width < 900
-          ? undefined
-          : { paddingLeft: 276, paddingRight: 'calc(var(--mana-pool-w, 0px) + 24px)' }
+        compact
+          ? // Entre les deux rails du format compact (`RoomPage`).
+            { paddingLeft: 'var(--rail-left-w, 0px)', paddingRight: 'var(--rail-right-w, 0px)' }
+          : viewport.width < 900
+            ? undefined
+            : { paddingLeft: 276, paddingRight: 'calc(var(--mana-pool-w, 0px) + 24px)' }
       }
     >
     <div
       ref={rail}
       /* `w-fit` tant que la main tient : au-delà, le rail se borne à la
          largeur disponible et défile. */
-      className="scrollbar-thin pointer-events-auto mx-auto flex w-fit max-w-full items-end justify-start overflow-x-auto overflow-y-hidden px-4"
+      className={`scrollbar-thin pointer-events-auto mx-auto flex w-fit max-w-full justify-start overflow-x-auto overflow-y-hidden px-4 ${
+        compact ? 'items-start' : 'items-end'
+      }`}
       data-test="hand-rail"
       data-zone={zoneAttr({ seat: mySeat, kind: 'HAND' })}
-      style={{
-        minHeight: handRailHeight(viewport.width, viewport.height),
-        paddingTop: HOVER_HEADROOM,
-      }}
+      style={
+        compact
+          ? {
+              /*
+               * Le rail a la hauteur de la partie visible, et ses cartes sont
+               * alignées en haut : le bas déborde et se rogne. Au doigt, un
+               * balayage de côté fait défiler la main (`pan-x`, laissé au
+               * navigateur) ; tirer une carte vers le haut la sort du rail.
+               */
+              height: handRailHeight(viewport.width, viewport.height),
+              touchAction: 'pan-x',
+            }
+          : {
+              minHeight: handRailHeight(viewport.width, viewport.height),
+              paddingTop: HOVER_HEADROOM,
+            }
+      }
     >
       {hand.length === 0 ? (
         <p className="mx-auto pb-6 text-xs text-slate-600">Main vide</p>
@@ -180,7 +200,7 @@ export function Hand({
         hand.map((card, index) => (
           <div
             key={card.id}
-            className="group relative shrink-0 transition-transform duration-150 hover:z-20 hover:-translate-y-2"
+            className="group relative shrink-0 transition-transform duration-150 hover:z-20 [@media(hover:hover)]:hover:-translate-y-2"
             // Le repère que lit `handInsertIndex` : c'est le rail rendu qui fait
             // foi pour savoir où une carte lâchée doit s'insérer.
             data-hand-card={card.id}
@@ -195,6 +215,14 @@ export function Hand({
                  rien ne le montre, et l'action groupée suivante l'emportait. */
               selected={selection.has(card.id)}
               onPointerDown={(event) => {
+                // Pendant un mulligan, le doigt compose le lot à remettre
+                // dessous, carte par carte : un toucher ajoute ou retire, il
+                // n'ouvre pas la feuille de la carte.
+                if (mulliganPending && event.pointerType === 'touch') {
+                  event.stopPropagation();
+                  pick(card, event);
+                  return;
+                }
                 // Ctrl + clic ajoute à la sélection sans rien déplacer : c'est
                 // le même geste que sur le champ de bataille.
                 if (event.ctrlKey || event.metaKey || event.shiftKey) {
@@ -211,6 +239,7 @@ export function Hand({
                 // aussitôt ce qu'on venait d'ajouter à la sélection.
                 if (dragJustEnded()) return;
                 if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (mulliganPending && lastPointerWasTouch()) return;
                 setSelection(
                   selection.has(card.id) && selection.size === 1 ? new Set() : new Set([card.id]),
                 );

@@ -35,6 +35,8 @@
  * le bureau — une préférence de compte suivrait le joueur là où elle a tort.
  */
 import { useEffect, useRef, useState } from 'react';
+import { isCompactViewport, useViewportMode } from '../lib/touch.js';
+import { COMPACT_HAND_VISIBLE } from '../lib/handMetrics.js';
 import { MANA_POOL_SYMBOLS, manaCounterKind, type ManaPoolSymbol } from '@mtg/shared';
 import { useGame } from '../store/game.js';
 import { manaSymbolUrl } from './ManaCost.js';
@@ -50,7 +52,11 @@ const STORAGE_KEY = 'mtg.manaPool.open';
  */
 function readOpen(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) !== 'closed';
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    // Sur un téléphone, dépliée par défaut, elle couvrirait un tiers de la
+    // table : on la replie tant que le joueur n'a rien choisi.
+    if (stored === null) return !isCompactViewport(window.innerWidth, window.innerHeight);
+    return stored !== 'closed';
   } catch {
     return true;
   }
@@ -80,6 +86,7 @@ export function ManaPool(): React.ReactElement | null {
   const send = useGame((s) => s.send);
   const [open, setOpen] = useState(readOpen);
   const box = useRef<HTMLDivElement>(null);
+  const { compact } = useViewportMode();
 
   const me = seats.find((s) => s.id === mySeat);
   const seated = Boolean(me);
@@ -159,8 +166,17 @@ export function ManaPool(): React.ReactElement | null {
     */
     <div
       ref={box}
-      className="fixed bottom-3 right-3 z-30 flex flex-col items-end gap-1"
+      className={`fixed z-30 flex flex-col items-end gap-1 ${compact ? '' : 'bottom-3 right-3'}`}
       data-test="mana-pool"
+      /*
+        En compact, à gauche du rail des actions et au-dessus de la main : le
+        coin bas droit est occupé par le rail.
+      */
+      style={
+        compact
+          ? { right: 'calc(var(--rail-right-w) + 0.25rem)', bottom: COMPACT_HAND_VISIBLE + 8 }
+          : undefined
+      }
     >
       {open ? (
         <div className="w-max rounded-lg border border-edge bg-panel/95 shadow-xl backdrop-blur">

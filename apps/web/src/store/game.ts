@@ -31,6 +31,7 @@ import { GameSocket, type SocketStatus } from '../net/socket.js';
 import { requestCard } from '../lib/cards.js';
 import { noteCommander } from '../lib/commanders.js';
 import { DRAG_THRESHOLD, dragPointer } from '../lib/drag.js';
+import { TOUCH_DRAG_THRESHOLD, lastPointerWasTouch } from '../lib/touch.js';
 
 export interface ChatBubble {
   id: number;
@@ -431,6 +432,10 @@ export const useGame = create<GameStore>((set, get) => ({
 
   setHovered(cardId) {
     if (get().menu !== null && cardId !== null) return;
+    // Au doigt, il n'y a pas de survol : le `pointerenter` qui précède chaque
+    // toucher ouvrirait un aperçu à contretemps. L'aperçu passe par la feuille
+    // de la carte (`CardMenu`).
+    if (cardId !== null && lastPointerWasTouch()) return;
     if (get().hoveredCardId === cardId) return;
     set({ hoveredCardId: cardId });
   },
@@ -448,6 +453,7 @@ export const useGame = create<GameStore>((set, get) => ({
     }
     // Si un menu est ouvert, ne pas déclencher d'aperçu qui masquerait le menu
     if (get().menu !== null) return;
+    if (lastPointerWasTouch()) return;
     if (get().hoveredPreview?.scryfallId === scryfallId) return;
     previewTimer = setTimeout(() => {
       previewTimer = null;
@@ -472,7 +478,11 @@ export const useGame = create<GameStore>((set, get) => ({
     // Un appui ne devient un glissement qu'au-delà de quelques pixels, sinon un
     // simple clic partirait en glisser-déposer. C'est le seul écrit dans le
     // store de toute la durée du geste : un, pas un par frame.
-    const far = Math.hypot(clientX - dragPointer.startX, clientY - dragPointer.startY) > DRAG_THRESHOLD;
+    // Un doigt tremble davantage qu'une souris : quatre pixels transformaient
+    // la moitié des touchers en petits glissements, et la feuille de la carte
+    // ne s'ouvrait pas.
+    const threshold = lastPointerWasTouch() ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD;
+    const far = Math.hypot(clientX - dragPointer.startX, clientY - dragPointer.startY) > threshold;
     if (far) set({ drag: { ...drag, moved: true } });
   },
 

@@ -16,6 +16,7 @@ import { resolveCardImage, useT } from '../lib/i18n/index.js';
 import { dismissPlayed, useCues } from '../lib/actionCues.js';
 import { useLanguage } from '../store/prefs.js';
 import { useGame } from '../store/game.js';
+import { useViewportMode } from '../lib/touch.js';
 
 const FROM: Partial<Record<string, 'cue.from.COMMAND' | 'cue.from.GRAVEYARD' | 'cue.from.EXILE' | 'cue.from.LIBRARY'>> = {
   COMMAND: 'cue.from.COMMAND',
@@ -31,12 +32,15 @@ export function PlayedCardSpotlight(): React.ReactElement | null {
   const played = useCues((s) => s.played);
   const seats = useGame((s) => s.seats);
   const hoverPreview = useGame((s) => s.hoverPreview);
+  // Sur un téléphone, trois cartes de 172 px empilées dépasseraient la hauteur
+  // de l'écran : on réduit, et l'on se pose à gauche du rail des actions.
+  const { compact } = useViewportMode();
   if (played.length === 0) return null;
 
   return (
     <div
       className="pointer-events-none fixed top-1/2 z-30 flex -translate-y-1/2 flex-col gap-2"
-      style={{ right: 276 }}
+      style={{ right: compact ? 'calc(var(--rail-right-w) + 0.5rem)' : 276 }}
       data-test="played-spotlight"
     >
       {played.map((cue) => {
@@ -58,7 +62,7 @@ export function PlayedCardSpotlight(): React.ReactElement | null {
             key={cue.id}
             type="button"
             className="cue-pop pointer-events-auto flex flex-col overflow-hidden rounded-xl border-2 bg-slate-950/95 text-left shadow-2xl shadow-black/70"
-            style={{ borderColor: color, width: small ? 132 : 172 }}
+            style={{ borderColor: color, width: compact ? (small ? 72 : 96) : small ? 132 : 172 }}
             data-test="played-card"
             title={t('cue.dismiss')}
             onClick={() => {

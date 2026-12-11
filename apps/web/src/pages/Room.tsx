@@ -42,6 +42,14 @@ import { StateWarnings } from '../components/StateWarnings.js';
 import { useMulliganPending } from '../lib/mulliganPending.js';
 import { AccountModal } from '../components/AccountModal.js';
 import { useT } from '../lib/i18n/index.js';
+import { SeatFocusBar } from '../components/SeatFocusBar.js';
+import {
+  fullscreenAvailable,
+  installTouchTracking,
+  toggleFullscreen,
+  useFullscreen,
+  useViewportMode,
+} from '../lib/touch.js';
 
 /**
  * Jeton rapide : on résout le nom en impression via la recherche serveur, puis on
@@ -119,8 +127,18 @@ export function RoomPage(): React.ReactElement {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
+  /*
+   * Au doigt. `compact` est le téléphone en paysage : la barre du haut y
+   * devient deux rails verticaux, et les colonnes un tiroir, même au-delà de
+   * `NARROW_WIDTH` — un grand téléphone fait 932 px de large mais 430 de haut,
+   * et deux colonnes permanentes y mangeraient la moitié de la table.
+   */
+  const { touch, compact, portrait } = useViewportMode();
+  const fullscreen = useFullscreen();
+  useEffect(() => installTouchTracking(), []);
+  const collapsible = narrow || compact;
   /** Colonnes visibles : toujours sur grand écran, à la demande sur petit. */
-  const columns = !narrow || drawer;
+  const columns = !collapsible || drawer;
   /** Les sièges qui n'ont pas encore de deck : lancer la partie leur est dû. */
   const waitingForDecks = seats.filter((seat) => !seat.deckName).map((seat) => seat.displayName);
   /**
@@ -197,10 +215,38 @@ export function RoomPage(): React.ReactElement {
   }
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-table">
+    <div
+      className={`fixed inset-0 overflow-hidden bg-table ${touch ? 'touch-ui' : ''}`}
+      style={
+        compact
+          ? ({
+              '--rail-left-w': 'calc(5rem + env(safe-area-inset-left, 0px))',
+              '--rail-right-w': 'calc(6rem + env(safe-area-inset-right, 0px))',
+            } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {touch && portrait && <RotateHint />}
       <Table />
       <TableClosed />
 
+      {compact ? (
+        <CompactRails
+          drawer={drawer}
+          fullscreen={fullscreen}
+          onToggleDrawer={() => setDrawer((open) => !open)}
+          status={status}
+          toolbar={
+            <Toolbar
+              onCreateToken={() => setTokenSearch(true)}
+              onOpenHelp={() => setHelp(true)}
+              onOpenSettings={() => setSettings(true)}
+              onQuickToken={(name) => void createQuickToken(name, send)}
+              rail
+            />
+          }
+        />
+      ) : (
       <div
         className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between p-3"
         style={{ paddingRight: 12 + rightInset }}
@@ -255,7 +301,7 @@ export function RoomPage(): React.ReactElement {
             colonnes sont toujours là, et un bouton pour les cacher serait un
             réglage de plus à comprendre.
           */}
-          {narrow && (
+          {collapsible && (
             <button
               className="rounded-lg border border-slate-700 bg-slate-900/80 px-2.5 py-1.5 text-xs sm:text-sm text-slate-200 hover:bg-slate-800 hover:border-slate-600 hover:text-white shadow-sm backdrop-blur transition-all active:scale-95"
               data-test="toggle-columns"
@@ -282,13 +328,66 @@ export function RoomPage(): React.ReactElement {
           onOpenSettings={() => setSettings(true)}
         />
       </div>
+      )}
+
+      {/*
+        Tablette : la barre des sièges remplace « Voir toute la table » et
+        « Recentrer sur moi », en bas à gauche. Elle offre les deux, plus le
+        plateau de chaque adversaire.
+      */}
+      {touch && !compact && (
+        <div className="pointer-events-none fixed bottom-3 left-3 z-30 max-w-[40vw]">
+          <SeatFocusBar orientation="row" />
+        </div>
+      )}
 
       {columns && (
       <div
-        className="hud-column pointer-events-none absolute left-3 top-16 z-10 flex w-72 flex-col gap-2"
+        className={`hud-column pointer-events-none absolute z-10 flex w-72 flex-col gap-2 ${
+          compact ? 'top-2 z-40' : 'left-3 top-16'
+        }`}
         // 3 rem en bas : la place des boutons de cadrage, qui sont en `fixed`.
-        style={{ maxHeight: 'calc(100vh - 4rem - 3rem)' }}
+        style={
+          compact
+            ? { left: 'calc(var(--rail-left-w) + 0.25rem)', maxHeight: 'calc(100dvh - 1rem)' }
+            : { maxHeight: 'calc(100vh - 4rem - 3rem)' }
+        }
       >
+        {/*
+          En compact, il n'y a plus de bandeau du haut : ce qu'il portait —
+          quitter, inviter, réglages, compte — ouvre le tiroir.
+        */}
+        {compact && (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2" data-test="drawer-head">
+            <LeaveTable />
+            <button
+              className="min-h-11 rounded-lg border border-slate-700 bg-slate-900/90 px-3 text-xs text-slate-200 active:scale-95"
+              onClick={() => void navigator.clipboard.writeText(location.href)}
+              type="button"
+            >
+              Copier le lien
+            </button>
+            <button
+              className="min-h-11 rounded-lg border border-slate-700 bg-slate-900/90 px-3 text-xs text-slate-200 active:scale-95"
+              onClick={() => setSettings(true)}
+              type="button"
+            >
+              {t('toolbar.playmat')}
+            </button>
+            <button
+              className="min-h-11 rounded-lg border border-slate-700 bg-slate-900/90 px-3 text-xs text-slate-200 active:scale-95"
+              data-test="open-account-modal"
+              onClick={() => setAccountOpen(true)}
+              type="button"
+            >
+              {t('account.title')}
+            </button>
+            <span className="rounded-lg border border-slate-800 bg-slate-950/80 px-2.5 py-1 text-xs font-semibold text-slate-300">
+              {seats.length} joueur{seats.length > 1 ? 's' : ''} · table{' '}
+              <span className="font-mono font-bold text-sky-400">{code}</span>
+            </span>
+          </div>
+        )}
         <TurnOrder />
         <TreacheryPanel />
         <StateWarnings onHighlight={highlightCards} />
@@ -299,13 +398,17 @@ export function RoomPage(): React.ReactElement {
 
       {columns && (
       <div
-        className="hud-column pointer-events-none absolute top-16 z-10 flex w-60 flex-col gap-2"
+        className={`hud-column pointer-events-none absolute flex w-60 flex-col gap-2 ${compact ? 'top-2 z-40' : 'top-16 z-10'}`}
         // La réserve de mana est en `fixed` dans le coin : elle publie sa
         // hauteur (`--mana-pool-h`), et la colonne s'arrête au-dessus d'elle.
-        style={{
-          right: 12 + rightInset,
-          maxHeight: 'calc(100vh - 4rem - var(--mana-pool-h, 0px) - 1.5rem)',
-        }}
+        style={
+          compact
+            ? { right: 'calc(var(--rail-right-w) + 0.25rem)', maxHeight: 'calc(100dvh - 1rem)' }
+            : {
+                right: 12 + rightInset,
+                maxHeight: 'calc(100vh - 4rem - var(--mana-pool-h, 0px) - 1.5rem)',
+              }
+        }
       >
         <PlayerPanel />
         <TokenShelf onSearch={() => setTokenSearch(true)} />
@@ -444,6 +547,124 @@ export function RoomPage(): React.ReactElement {
           {lastReject}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Les deux rails du format compact (téléphone en paysage).
+ *
+ * À gauche, ce qui sert à **regarder** : le tiroir (journal, panneau joueur,
+ * réglages), le plein écran, et la barre des sièges qui cadre un plateau à la
+ * fois. À droite, ce qui sert à **jouer** : piocher, passer le tour, dégager,
+ * annuler, créer, les actions — sous le pouce droit.
+ *
+ * Leur largeur est publiée en variables CSS (`--rail-left-w`, `--rail-right-w`)
+ * par la racine de la page : la main se pose entre eux, et la caméra mesure les
+ * rails rendus pour ne jamais cadrer dessous (`freeArea`).
+ */
+function CompactRails({
+  drawer,
+  fullscreen,
+  onToggleDrawer,
+  status,
+  toolbar,
+}: {
+  drawer: boolean;
+  fullscreen: boolean;
+  onToggleDrawer: () => void;
+  status: string;
+  toolbar: React.ReactNode;
+}): React.ReactElement {
+  const railButton =
+    'flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-[0.7rem] font-medium leading-tight shadow-sm backdrop-blur active:scale-95';
+  return (
+    <>
+      <div
+        className="scrollbar-none pointer-events-none absolute inset-y-0 left-0 z-30 flex flex-col gap-1.5 overflow-y-auto py-2 pr-1.5"
+        data-hud="left-rail"
+        style={{ width: 'var(--rail-left-w)', paddingLeft: 'calc(0.375rem + env(safe-area-inset-left, 0px))' }}
+      >
+        <button
+          aria-expanded={drawer}
+          className={`pointer-events-auto ${railButton} ${
+            drawer ? 'border-sky-500/70 bg-sky-950/90 text-white' : 'border-slate-700 bg-slate-900/85 text-slate-200'
+          }`}
+          data-test="toggle-columns"
+          onClick={onToggleDrawer}
+          type="button"
+        >
+          <svg aria-hidden className="h-4 w-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
+            {drawer ? <path d="M4 4l8 8M12 4l-8 8" /> : <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />}
+          </svg>
+          {drawer ? 'Fermer' : 'Menu'}
+        </button>
+        {fullscreenAvailable() && (
+          <button
+            className={`pointer-events-auto ${railButton} border-slate-700 bg-slate-900/85 text-slate-200`}
+            data-test="fullscreen"
+            onClick={() => void toggleFullscreen()}
+            type="button"
+          >
+            <svg aria-hidden className="h-4 w-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 16 16">
+              {fullscreen ? (
+                <path d="M6 2.5V6H2.5M10 2.5V6h3.5M6 13.5V10H2.5M10 13.5V10h3.5" />
+              ) : (
+                <path d="M2.5 6V2.5H6M13.5 6V2.5H10M2.5 10v3.5H6M13.5 10v3.5H10" />
+              )}
+            </svg>
+            {fullscreen ? 'Réduire' : 'Plein écran'}
+          </button>
+        )}
+        {status !== 'open' && (
+          <span className="pointer-events-auto rounded-lg border border-amber-600/60 bg-amber-900/80 px-1 py-1 text-center text-[0.65rem] font-semibold leading-tight text-amber-200">
+            {status === 'connecting' ? 'Connexion…' : 'Reconnexion…'}
+          </span>
+        )}
+        <div className="mt-1 border-t border-slate-700/60 pt-2">
+          <SeatFocusBar orientation="column" />
+        </div>
+      </div>
+      <div
+        // `z-40` : ses menus s'ouvrent dans son contexte d'empilement, et
+        // doivent passer au-dessus de la réserve de mana (`z-30`).
+        className="scrollbar-none pointer-events-none absolute inset-y-0 right-0 z-40 flex flex-col overflow-y-auto py-2 pl-1.5"
+        data-hud="right-rail"
+        style={{
+          width: 'var(--rail-right-w)',
+          paddingRight: 'calc(0.375rem + env(safe-area-inset-right, 0px))',
+        }}
+      >
+        {toolbar}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Téléphone tenu en portrait : on demande de le tourner.
+ *
+ * Un plateau fait deux fois plus large que haut ; en portrait, il tiendrait
+ * dans une bande de 200 px au milieu de l'écran. Plutôt qu'une table à moitié
+ * jouable, on le dit franchement. Le voile laisse passer la partie dessous :
+ * rien n'est démonté, et tourner l'écran la rend telle quelle.
+ */
+function RotateHint(): React.ReactElement {
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-4 bg-slate-950/95 p-8 text-center"
+      data-test="rotate-hint"
+    >
+      <svg aria-hidden className="h-16 w-16 text-slate-300" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" viewBox="0 0 48 48">
+        <rect height="26" rx="3" width="16" x="8" y="14" />
+        <path d="M14 36h4" />
+        <path d="M28 8a12 12 0 0 1 12 12" />
+        <path d="M37 17l3 3 3-3" />
+      </svg>
+      <p className="max-w-xs text-base font-semibold text-slate-100">Tournez votre téléphone</p>
+      <p className="max-w-xs text-sm leading-relaxed text-slate-400">
+        La table se joue en paysage : les plateaux sont deux fois plus larges que hauts.
+      </p>
     </div>
   );
 }
