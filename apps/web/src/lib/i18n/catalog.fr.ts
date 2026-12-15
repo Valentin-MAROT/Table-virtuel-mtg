@@ -296,6 +296,10 @@ export const fr = {
   'table.returnTo': 'Revenir à la table',
   'table.leave': 'Quitter la table',
   'table.close': 'Clore la table',
+  'table.newGame': 'Nouvelle partie',
+  'table.newGameHint': 'Revenir au salon avec les mêmes joueurs et les mêmes decks.',
+  'table.newGameWaiting': 'L’hôte peut lancer une nouvelle partie avec les mêmes joueurs.',
+  'table.newGameBar': 'Partie terminée.',
   /* Le bandeau du salon, une fois assis. L'hôte seul choisit le mode et lance. */
   'lobby.mode': 'Mode',
   'lobby.modeHostOnly': 'Seul l’hôte choisit le mode.',

@@ -190,6 +190,27 @@ export async function readChunk(replayId: string, index: number): Promise<Replay
 }
 
 /**
+ * Plusieurs tranches consécutives en une requête, dans l'ordre.
+ *
+ * Les tranches s'alignent sur les sauvegardes de la table, pas sur un nombre de
+ * pas : une longue partie en compte des centaines, souvent minuscules. Les
+ * servir une par une faisait autant d'allers-retours — et une partie de plus de
+ * 300 tranches butait sur la limite de débit avant la fin du chargement.
+ */
+export async function readChunks(
+  replayId: string,
+  from: number,
+  count: number,
+): Promise<ReplayFrame[]> {
+  const rows = await prisma.replayChunk.findMany({
+    where: { replayId, index: { gte: from, lt: from + count } },
+    orderBy: { index: 'asc' },
+    select: { frames: true },
+  });
+  return rows.flatMap((row) => (row.frames as unknown as ReplayFrame[]) ?? []);
+}
+
+/**
  * Le dernier enregistrement **lisible** d'une table, s'il y en a un.
  *
  * Une table qui a enchaîné trois manches en a trois : on propose la dernière,

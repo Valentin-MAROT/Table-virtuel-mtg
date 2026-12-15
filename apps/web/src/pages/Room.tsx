@@ -407,6 +407,23 @@ export function RoomPage(): React.ReactElement {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
         {room?.status === 'LOBBY' && <LobbyBar onOpenPreGame={() => setPreGame(true)} />}
+        {/*
+          Après « Regarder le terrain », l'écran de fin est fermé : l'hôte garde
+          ici le chemin vers la partie suivante.
+        */}
+        {room?.status === 'ENDED' && !room.closed && room.hostSeat != null && room.hostSeat === mySeat && (
+          <div className="pointer-events-auto mx-auto mb-2 w-fit rounded border border-edge bg-panel px-4 py-2 text-sm">
+            <span className="mr-3 text-slate-400">{t('table.newGameBar')}</span>
+            <button
+              className="rounded bg-sky-600 px-3 py-1 font-medium text-white hover:bg-sky-500"
+              data-test="new-game-bar"
+              onClick={() => send({ type: 'RESTART_GAME', keepDecks: true })}
+              title={t('table.newGameHint')}
+            >
+              {t('table.newGame')}
+            </button>
+          </div>
+        )}
         <OpeningHandBar />
         <MulliganBar />
         <Hand

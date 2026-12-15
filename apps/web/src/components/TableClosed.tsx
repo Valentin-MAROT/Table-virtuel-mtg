@@ -24,6 +24,8 @@ export function TableClosed(): React.ReactElement | null {
   const dismiss = useGame((s) => s.dismissGameOver);
   const roomCode = useGame((s) => s.roomCode);
   const treachery = useGame((s) => s.treachery);
+  const isHost = useGame((s) => s.room?.hostSeat != null && s.room.hostSeat === s.mySeat);
+  const send = useGame((s) => s.send);
   const t = useT();
   // Une table close reste annoncée même après rechargement : l'information ne
   // vient plus d'un event qu'on aurait pu manquer, mais de l'état de la room.
@@ -82,7 +84,30 @@ export function TableClosed(): React.ReactElement | null {
             </ul>
           </div>
         )}
+        {/* Les autres joueurs savent qu'une suite est possible, et de qui elle dépend. */}
+        {!closed && !isHost && (
+          <p className="mt-3 text-xs text-slate-500" data-test="new-game-waiting">
+            {t('table.newGameWaiting')}
+          </p>
+        )}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {/*
+            Rejouer, c'est revenir au salon de la **même** table : tout le monde
+            reste assis, chacun garde son deck (qu'il peut encore changer au
+            salon), et l'hôte relance quand il veut. Une table neuve obligerait
+            chacun à rejoindre une autre adresse.
+          */}
+          {!closed && isHost && (
+            <button
+              className="rounded bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+              data-test="new-game"
+              onClick={() => send({ type: 'RESTART_GAME', keepDecks: true })}
+              title={t('table.newGameHint')}
+              type="button"
+            >
+              {t('table.newGame')}
+            </button>
+          )}
           {/* Une partie finie se commente encore autour du terrain ; une table
               close, non — il n'y a plus rien à y faire, et laisser croire le
               contraire est précisément ce qu'on corrige. */}

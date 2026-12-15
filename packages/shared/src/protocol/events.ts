@@ -91,7 +91,7 @@ export type Event =
    * et `winners` en liste les sièges encore assis. Absent partout ailleurs, et
    * absent aussi d'une partie Treachery arrêtée sans vainqueur.
    */
-  | { type: 'GAME_ENDED'; reason: 'CONCEDE' | 'HOST' | 'TIMEOUT'; winners: SeatId[]; team?: TreacheryTeam }
+  | { type: 'GAME_ENDED'; reason: 'CONCEDE' | 'HOST' | 'TIMEOUT' | 'RESTART'; winners: SeatId[]; team?: TreacheryTeam }
   /**
    * Treachery : les identités viennent d'être distribuées, ou ne le sont plus.
    *

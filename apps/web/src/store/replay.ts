@@ -58,6 +58,9 @@ export interface ReplayHead {
  */
 const CHECKPOINT = 200;
 
+/** Tranches demandées par requête ; le serveur en sert 50 au plus. */
+const CHUNKS_PER_REQUEST = 50;
+
 type Frozen = Pick<
   ReturnType<typeof useGame.getState>,
   | 'seq' | 'room' | 'turn' | 'seats' | 'cards' | 'zoneCounts' | 'labels' | 'log'
@@ -230,12 +233,14 @@ export const useReplay = create<ReplayStore>((set, get) => ({
       const query = view === 'ALL' ? '' : `?view=${encodeURIComponent(view)}`;
       const head = await api.get<ReplayHead>(`/api/replays/${encodeURIComponent(handle)}${query}`);
       const steps: ReplayStep[] = [];
-      for (let chunk = 0; chunk < head.chunks; chunk++) {
-        const sep = query === '' ? '?' : `${query}&`;
+      // Par lots de tranches : une longue partie en compte des centaines, et
+      // une requête par tranche butait sur la limite de débit du serveur.
+      const sep = query === '' ? '?' : `${query}&`;
+      for (let chunk = 0; chunk < head.chunks; chunk += CHUNKS_PER_REQUEST) {
         const page = await api.get<{ frames: ReplayStep[] }>(
-          `/api/replays/${encodeURIComponent(handle)}/frames${sep}chunk=${chunk}`,
+          `/api/replays/${encodeURIComponent(handle)}/frames${sep}chunk=${chunk}&count=${CHUNKS_PER_REQUEST}`,
         );
-        steps.push(...page.frames);
+        for (const frame of page.frames) steps.push(frame);
       }
       // Les points de reprise décrivent l'ancien flux : ils n'ont plus cours.
       checkpoints = [];

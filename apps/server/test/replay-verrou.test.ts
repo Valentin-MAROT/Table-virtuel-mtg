@@ -58,6 +58,12 @@ function matches(row: Row, where: Row): boolean {
         }
         continue;
       }
+      if (typeof row[key] === 'number' && ('gte' in cond || 'lt' in cond)) {
+        const value = row[key] as number;
+        if ('gte' in cond && !(value >= (cond['gte'] as number))) return false;
+        if ('lt' in cond && !(value < (cond['lt'] as number))) return false;
+        continue;
+      }
       if ('lt' in cond) {
         if (!(new Date(row[key] as string) < new Date(cond['lt'] as string))) return false;
         continue;
@@ -87,9 +93,10 @@ function table(name: keyof typeof db) {
       }
       return row;
     },
-    findMany: async ({ where }: { where: Row }) =>
+    findMany: async ({ where, orderBy }: { where: Row; orderBy?: Row }) =>
       rows()
         .filter((r) => matches(r, where))
+        .sort((a, b) => (orderBy && 'index' in orderBy ? (a['index'] as number) - (b['index'] as number) : 0))
         .map((row) => ({ ...row, room: db.gameRoom.find((r) => r['id'] === row['roomId']) })),
     count: async ({ where }: { where: Row }) => rows().filter((r) => matches(r, where)).length,
     create: async ({ data }: { data: Row }) => {
@@ -333,6 +340,55 @@ describe('une fois la partie terminée', () => {
     });
     const apres = await app.inject({ method: 'GET', url: `/api/replays/${token}` });
     expect(apres.statusCode).toBe(404);
+    await app.close();
+  });
+
+  it('sert les tranches par lots, dans l’ordre, sans en perdre', async () => {
+    const room = await partieEnCours();
+    room.close('Alice');
+    await drainReplayWrites();
+    const app = await server();
+    const id = replayId();
+    const head = { 'x-test-user': ALICE };
+
+    // Une longue partie : des centaines de tranches, une par sauvegarde. Les
+    // demander une à une dépassait la limite de débit du serveur (300/min).
+    const base = db.replayChunk.filter((c) => c['replayId'] === id);
+    const template = (base[0]!['frames'] as unknown[])[0];
+    for (let index = base.length; index < 320; index++) {
+      db.replayChunk.push({ id: nextId(), replayId: id, index, frames: [template] });
+    }
+    const all = await app.inject({ method: 'GET', url: `/api/replays/${id}`, headers: head });
+    expect(all.json().chunks).toBe(320);
+
+    let requests = 0;
+    let frames = 0;
+    for (let chunk = 0; chunk < 320; chunk += 50) {
+      const res = await app.inject({
+        method: 'GET',
+        url: `/api/replays/${id}/frames?chunk=${chunk}&count=50`,
+        headers: head,
+      });
+      requests++;
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.next).toBe(Math.min(chunk + 50, 320));
+      expect(body.more).toBe(chunk + 50 < 320);
+      frames += body.frames.length;
+    }
+    expect(requests).toBe(7);
+    const expected = db.replayChunk
+      .filter((c) => c['replayId'] === id)
+      .reduce((n, c) => n + (c['frames'] as unknown[]).length, 0);
+    expect(frames).toBe(expected);
+
+    // Un lot démesuré est refusé plutôt que servi d'un bloc.
+    const trop = await app.inject({
+      method: 'GET',
+      url: `/api/replays/${id}/frames?chunk=0&count=500`,
+      headers: head,
+    });
+    expect(trop.statusCode).toBe(400);
     await app.close();
   });
 

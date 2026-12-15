@@ -33,7 +33,7 @@ import { projectFrame, projectOrigin } from './projection.js';
 import {
   chunkCountOf,
   latestReadableOfRoom,
-  readChunk,
+  readChunks,
   readableById,
   readableByToken,
   revokeShare,
@@ -41,6 +41,9 @@ import {
   type StoredReplay,
 } from './store.js';
 import type { ReplayView } from './types.js';
+
+/** Tranches servies au plus par requête de `/frames`. */
+export const MAX_CHUNKS_PER_REQUEST = 50;
 
 const handleSchema = z.object({ handle: z.string().min(8).max(200) });
 const codeSchema = z.object({ code: z.string().min(4).max(16) });
@@ -234,18 +237,26 @@ export async function replayRoutes(app: FastifyInstance): Promise<void> {
     if (!replay) return reply.code(404).send({ error: 'NOT_FOUND' });
 
     const query = z
-      .object({ chunk: z.coerce.number().int().min(0).default(0), view: z.string().optional() })
+      .object({
+        chunk: z.coerce.number().int().min(0).default(0),
+        // Combien de tranches à partir de `chunk`. Borné pour qu'une réponse
+        // reste d'une taille raisonnable ; le client enchaîne les lots.
+        count: z.coerce.number().int().min(1).max(MAX_CHUNKS_PER_REQUEST).default(1),
+        view: z.string().optional(),
+      })
       .safeParse(request.query ?? {});
     if (!query.success) return reply.code(400).send({ error: 'INVALID_INPUT' });
     const view = parseView(query.data.view, replay);
     if (view === null) return reply.code(400).send({ error: 'INVALID_VIEW' });
 
     const total = await chunkCountOf(replay.id);
-    const frames = await readChunk(replay.id, query.data.chunk);
+    const frames = await readChunks(replay.id, query.data.chunk, query.data.count);
+    const next = Math.min(query.data.chunk + query.data.count, total);
     return reply.send({
       chunk: query.data.chunk,
+      next,
       frames: frames.map((frame) => projectFrame(frame, view)),
-      more: query.data.chunk + 1 < total,
+      more: next < total,
     });
   });
 }

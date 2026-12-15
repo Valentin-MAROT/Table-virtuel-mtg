@@ -50,7 +50,7 @@ interface GameStore {
   room: Snapshot['room'] | null;
   /** Dernière fin de partie reçue, tant qu'elle n'a pas été acquittée. */
   gameOver: {
-    reason: 'CONCEDE' | 'HOST' | 'TIMEOUT';
+    reason: 'CONCEDE' | 'HOST' | 'TIMEOUT' | 'RESTART';
     winners: SeatId[];
     /** Treachery : l'équipe gagnante, quand il y en a une. */
     team?: TreacheryTeam;
@@ -831,7 +831,16 @@ function applyEvent(event: Event, set: Setter, get: Getter): void {
       }
       const counts = new Map(get().zoneCounts);
       counts.set(zoneKey(event.zone), event.count);
-      set({ cards, zoneCounts: counts, pendingLook: null });
+      /*
+       * Seule la consultation **de cette zone** perd ses cartes. Effacer
+       * `pendingLook` à chaque mélange fermait le scry d'un joueur dès qu'un
+       * autre mélangeait sa propre bibliothèque (fouille, terrain qui va
+       * chercher, mulligan) : la fenêtre disparaissait, le serveur gardait la
+       * consultation ouverte et ses cartes verrouillées.
+       */
+      const look = get().pendingLook;
+      const lookHit = look !== null && look.cards.some((c) => zoneKey(c.zone) === zoneKey(event.zone));
+      set(lookHit ? { cards, zoneCounts: counts, pendingLook: null } : { cards, zoneCounts: counts });
       pruneHover(set, get);
       return;
     }
@@ -1095,6 +1104,21 @@ function applyEvent(event: Event, set: Setter, get: Getter): void {
       return;
 
     case 'GAME_ENDED':
+      /*
+       * Une relance n'est pas une fin : la table revient au salon avec les
+       * mêmes joueurs. Le serveur renvoie ensuite un snapshot complet ; on
+       * referme d'ici l'écran de fin, que le snapshot ne touche pas.
+       */
+      if (event.reason === 'RESTART') {
+        set({
+          room: get().room ? { ...get().room!, status: 'LOBBY' } : null,
+          turn: { activeSeat: null, turnNumber: 0, phase: 'MAIN1' },
+          gameOver: null,
+          pendingLook: null,
+          publicReveal: null,
+        });
+        return;
+      }
       set({
         room: get().room
           ? {

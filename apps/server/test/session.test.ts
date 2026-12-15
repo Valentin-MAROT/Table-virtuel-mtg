@@ -309,6 +309,36 @@ describe('RESTART_GAME', () => {
     auditInvariants(room.state);
   });
 
+  it('après une concession, ramène tout le monde au salon sans annoncer une table close', async () => {
+    const { room, a, b } = twoSeatTable();
+    room.startGame('seat_0');
+    await room.handleIntent(b, 'concede', { type: 'CONCEDE' });
+    expect(room.state.status).toBe('ENDED');
+    a.received.length = 0;
+    b.received.length = 0;
+
+    await room.handleIntent(a, 'restart', { type: 'RESTART_GAME', keepDecks: true });
+
+    expect(lastReject(a)).toBeUndefined();
+    expect(room.state.status).toBe('LOBBY');
+    expect(room.state.closed).toBe(false);
+    for (const conn of [a, b]) {
+      // `HOST` veut dire « table close » pour le client : une relance ne le dit pas.
+      const ended = conn.received
+        .filter((m) => m.t === 'event')
+        .map((m) => (m as { event: { type: string; reason?: string } }).event)
+        .filter((e) => e.type === 'GAME_ENDED');
+      expect(ended.map((e) => e.reason)).toEqual(['RESTART']);
+      // Chacun reçoit le salon complet, toujours assis à sa place.
+      const hello = conn.received.filter((m) => m.t === 'hello').at(-1) as
+        | { seat: string | null; snapshot?: { room: { status: string } } }
+        | undefined;
+      expect(hello?.snapshot?.room.status).toBe('LOBBY');
+      expect(hello?.seat).toBe(conn === a ? 'seat_0' : 'seat_1');
+    }
+    expect(room.state.seats.get('seat_1')?.conceded).toBe(false);
+  });
+
   it('conserve un échange de réserve d’une manche à l’autre', async () => {
     const room = twoSeatTable().room;
     const conn = fakeConnection('conn-side');

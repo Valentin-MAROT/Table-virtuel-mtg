@@ -1341,7 +1341,9 @@ export class Room {
     this.commit(seatId, [
       {
         audience: { kind: 'ALL' },
-        build: () => ({ type: 'GAME_ENDED', reason: 'HOST', winners: [] }),
+        // `RESTART` et non `HOST` : `HOST` veut dire « table close », et les
+        // clients affichaient « Table close » à chaque nouvelle partie.
+        build: () => ({ type: 'GAME_ENDED', reason: 'RESTART', winners: [] }),
         log: {
           text: keepDecks
             ? 'La partie est relancée avec les mêmes decks'
@@ -1352,6 +1354,9 @@ export class Room {
       ...identitiesCleared,
       ...emissions,
     ]);
+    // Chacun repart d'un salon complet (statut, sièges, decks), comme après un
+    // lancement : rien ne reste de la partie précédente côté client.
+    this.resendSnapshots();
   }
 
   private resendSnapshots(): void {
