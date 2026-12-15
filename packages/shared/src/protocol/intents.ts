@@ -1,5 +1,5 @@
 /** Intents client → serveur. Voir docs/protocol.md §6. */
-import type { ArrowEnd, ArrowKind, Counter, LookMode, ObjectId, PhaseName, Rotation, SeatId, ZoneRef } from './core.js';
+import type { ArrowEnd, ArrowKind, Counter, LookMode, ObjectId, OfferedMode, PhaseName, Rotation, SeatId, ZoneRef } from './core.js';
 
 export interface MoveCard {
   type: 'MOVE_CARD';
@@ -346,6 +346,12 @@ export interface CloseRoom { type: 'CLOSE_ROOM' }
 export interface LoadDeck { type: 'LOAD_DECK'; deckId?: string; deckText?: string }
 export interface StartGame { type: 'START_GAME' }
 export interface RestartGame { type: 'RESTART_GAME'; keepDecks: boolean }
+/**
+ * Changer le mode de la table. Réservé à l'hôte, et seulement au salon : une
+ * fois la partie lancée, le mode a déjà fixé la vie de départ et les identités.
+ * Seuls les modes proposés à la création sont acceptés (`OFFERED_MODES`).
+ */
+export interface SetMode { type: 'SET_MODE'; mode: OfferedMode }
 export interface SwapSideboard { type: 'SWAP_SIDEBOARD'; in: ObjectId[]; out: ObjectId[] }
 /**
  * Présentation de son siège : tapis, dos de carte, et pseudo affiché. Le pseudo
@@ -381,7 +387,7 @@ export type Intent =
   | SetLife | AdjustLife | SetCommanderDamage | SetPlayerCounter
   | AddArrows | ClearArrows
   | RollDie | FlipCoin | EndTurn | SetPhase | Concede | Unveil | ChatBubble | Cursor | UndoLast
-  | SitDown | StandUp | CloseRoom | LoadDeck | StartGame | RestartGame | SwapSideboard | SetSeatCosmetics;
+  | SitDown | StandUp | CloseRoom | LoadDeck | StartGame | RestartGame | SetMode | SwapSideboard | SetSeatCosmetics;
 
 export type IntentType = Intent['type'];
 

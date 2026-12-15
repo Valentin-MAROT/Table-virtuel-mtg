@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import { LIMITS } from './messages.js';
-import { PHASES, ZONE_KINDS } from './core.js';
+import { OFFERED_MODES, PHASES, ZONE_KINDS } from './core.js';
 
 const seatId = z.string().min(1).max(64);
 const objectId = z.string().min(1).max(64);
@@ -252,6 +252,7 @@ const intentUnion = z.discriminatedUnion('type', [
   z.object({ type: z.literal('LOAD_DECK'), deckId: z.string().min(1).max(64).optional(), deckText: z.string().max(100_000).optional() }).strict(),
   z.object({ type: z.literal('START_GAME') }).strict(),
   z.object({ type: z.literal('RESTART_GAME'), keepDecks: z.boolean() }).strict(),
+  z.object({ type: z.literal('SET_MODE'), mode: z.enum(OFFERED_MODES) }).strict(),
   z.object({ type: z.literal('SWAP_SIDEBOARD'), in: z.array(objectId).max(100), out: z.array(objectId).max(100) }).strict(),
   z.object({
     type: z.literal('SET_SEAT_COSMETICS'),

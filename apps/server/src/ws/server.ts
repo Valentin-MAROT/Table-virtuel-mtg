@@ -346,6 +346,17 @@ async function handleRoomIntent(
         conn.send({ t: 'ack', cid, seq: room.state.seq });
         return;
 
+      case 'SET_MODE':
+        if (!conn.seatId) throw new IntentError('ERR_NOT_SEATED', 'Assieds-toi d’abord.');
+        room.setMode(conn.seatId, intent.mode);
+        // La base porte le mode que lisent « mes tables », l'administration et
+        // le rechargement d'une table sans sauvegarde.
+        await prisma.gameRoom
+          .update({ where: { code: room.state.code }, data: { gameMode: room.state.mode } })
+          .catch(() => undefined);
+        conn.send({ t: 'ack', cid, seq: room.state.seq });
+        return;
+
       case 'RESTART_GAME':
         await room.handleIntent(conn, cid, intent);
         // La room retourne au lobby : la base doit dire la même chose qu'elle.

@@ -1083,6 +1083,10 @@ function applyEvent(event: Event, set: Setter, get: Getter): void {
       set({ turn: { ...get().turn, phase: event.phase } });
       return;
 
+    case 'MODE_CHANGED':
+      set({ room: get().room ? { ...get().room!, mode: event.mode } : null });
+      return;
+
     case 'GAME_STARTED':
       set({
         room: get().room ? { ...get().room!, status: 'PLAYING' } : null,

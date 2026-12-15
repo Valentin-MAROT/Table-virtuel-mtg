@@ -140,6 +140,14 @@ const SAVE_DELAY_MS = 2_000;
  */
 export const SEQ_JUMP_ON_REVIVE = 100_000;
 
+/** Le nom des modes dans le journal : des noms de format, en anglais partout. */
+const MODE_NAMES: Record<GameMode, string> = {
+  COMMANDER: 'Commander',
+  DUEL: 'Duel',
+  DRAFT: 'Draft',
+  TREACHERY: 'Treachery',
+};
+
 /**
  * Actions qui ne s'annulent pas, et comment les nommer dans un refus.
  * Voir §9 du protocole : mélange, pioche et tirage sont définitifs par nature.
@@ -1136,6 +1144,58 @@ export class Room {
 
     // Les mains viennent d'être distribuées : chacun reçoit la sienne, projetée.
     this.resendSnapshots();
+  }
+
+  /**
+   * Change le mode de la table, au salon seulement.
+   *
+   * Le mode fixe trois choses : le plafond de sièges, la vie de départ et, en
+   * Treachery, la distribution d'identités au lancement. Hors du salon, la vie
+   * et les identités sont déjà en jeu : on refuse. Au salon, rien n'est encore
+   * distribué, et la vie de chaque siège est simplement remise à celle du
+   * nouveau mode.
+   *
+   * Un mode dont le plafond est inférieur au nombre de joueurs assis est
+   * refusé plutôt que d'expulser quelqu'un : c'est à la table de s'arranger.
+   */
+  setMode(seatId: SeatId, mode: GameMode): void {
+    if (this.state.hostSeat !== seatId) {
+      throw new IntentError('ERR_NOT_HOST', "Seul l'hôte choisit le mode de la table.");
+    }
+    if (this.state.status !== 'LOBBY') {
+      throw new IntentError('ERR_GAME_ALREADY_STARTED', 'Le mode se choisit avant le lancement de la partie.');
+    }
+    if (mode === this.state.mode) return;
+    const seated = this.state.seats.size;
+    if (seated > seatCap(mode)) {
+      throw new IntentError(
+        'ERR_ROOM_FULL',
+        `${MODE_NAMES[mode]} se joue à ${seatCap(mode)} au plus : ${seated} joueurs sont assis.`,
+      );
+    }
+
+    this.state.mode = mode;
+    const life = startingLife(mode);
+    const lifeEmissions: Emission[] = [];
+    for (const seat of this.state.seats.values()) {
+      if (seat.life === life) continue;
+      const delta = life - seat.life;
+      seat.life = life;
+      const id = seat.id;
+      lifeEmissions.push({
+        audience: { kind: 'ALL' },
+        build: () => ({ type: 'LIFE_CHANGED', seat: id, value: life, delta }),
+      });
+    }
+
+    this.commit(seatId, [
+      {
+        audience: { kind: 'ALL' },
+        build: () => ({ type: 'MODE_CHANGED', mode }),
+        log: { text: `La table passe en ${MODE_NAMES[mode]}`, cardIds: [] },
+      },
+      ...lifeEmissions,
+    ]);
   }
 
   /**

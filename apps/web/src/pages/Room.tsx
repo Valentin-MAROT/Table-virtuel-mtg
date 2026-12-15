@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { TREACHERY_MIN_SEATS, seatCap, type DeckSummary, type PublicCardView } from '@mtg/shared';
+import { seatCap, type DeckSummary, type PublicCardView } from '@mtg/shared';
 import { api, type Me } from '../lib/api.js';
 import { useGame } from '../store/game.js';
 import { NARROW_WIDTH, Table, highlightCards } from '../components/Table.js';
@@ -30,7 +30,8 @@ import { rememberSeatDeck } from '../lib/shelf.js';
 import { TableMenu } from '../components/TableMenu.js';
 import { LeaveTable } from '../components/LeaveTable.js';
 import { TurnOrder } from '../components/TurnOrder.js';
-import { TreacheryPanel, treacheryCanStart } from '../components/TreacheryPanel.js';
+import { TreacheryPanel } from '../components/TreacheryPanel.js';
+import { LobbyBar } from '../components/LobbyBar.js';
 import { TableClosed } from '../components/TableClosed.js';
 import { PreGameDeck } from '../components/PreGameDeck.js';
 import { PrintingPicker } from '../components/PrintingPicker.js';
@@ -139,17 +140,6 @@ export function RoomPage(): React.ReactElement {
   const collapsible = narrow || compact;
   /** Colonnes visibles : toujours sur grand écran, à la demande sur petit. */
   const columns = !collapsible || drawer;
-  /** Les sièges qui n'ont pas encore de deck : lancer la partie leur est dû. */
-  const waitingForDecks = seats.filter((seat) => !seat.deckName).map((seat) => seat.displayName);
-  /**
-   * Treachery ne distribue des identités qu'à partir de quatre joueurs : en
-   * deçà le serveur refuse de lancer, et l'on dit donc combien il en manque
-   * plutôt que d'offrir un bouton qui sera refusé.
-   */
-  const missingPlayers =
-    room?.mode === 'TREACHERY' && !treacheryCanStart(seats.length)
-      ? Math.max(0, TREACHERY_MIN_SEATS - seats.length)
-      : 0;
   useShortcuts(() => setHelp(true));
 
   useEffect(() => {
@@ -416,45 +406,7 @@ export function RoomPage(): React.ReactElement {
       )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        {room?.status === 'LOBBY' && (
-          <div className="pointer-events-auto mx-auto mb-2 w-fit rounded border border-edge bg-panel px-4 py-2 text-sm">
-            {/*
-              Le serveur refuse `START_GAME` tant qu'un siège n'a pas de deck
-              (`ERR_GAME_NOT_STARTED`). Offrir le bouton quand même, c'est
-              promettre une action qui sera refusée : le chargement d'une liste
-              est asynchrone, et l'hôte cliquait pendant que le deck du voisin
-              se résolvait encore. On dit qui manque, plutôt que de laisser
-              cliquer dans le vide.
-            */}
-            <span className="mr-3 text-slate-400">
-              {waitingForDecks.length > 0
-                ? `Deck en cours de chargement : ${waitingForDecks.join(', ')}.`
-                : missingPlayers > 0
-                  ? t('treachery.lobbyNeed', { count: missingPlayers })
-                  : "La partie n'a pas commencé."}
-            </span>
-            {/*
-              Le dernier moment où le deck se compose : une fois lancé, il n'y a
-              plus ni changement de liste ni sideboard. Le bouton est donc ici,
-              à côté de celui qui ferme cette porte.
-            */}
-            <button
-              className="mr-2 rounded border border-edge px-3 py-1 text-slate-200 hover:border-slate-500"
-              data-test="open-pregame"
-              onClick={() => setPreGame(true)}
-            >
-              Mon deck
-            </button>
-            <button
-              className="rounded bg-sky-600 px-3 py-1 font-medium text-white hover:bg-sky-500 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
-              data-test="start-game"
-              disabled={waitingForDecks.length > 0 || missingPlayers > 0}
-              onClick={() => send({ type: 'START_GAME' })}
-            >
-              Lancer la partie
-            </button>
-          </div>
-        )}
+        {room?.status === 'LOBBY' && <LobbyBar onOpenPreGame={() => setPreGame(true)} />}
         <OpeningHandBar />
         <MulliganBar />
         <Hand

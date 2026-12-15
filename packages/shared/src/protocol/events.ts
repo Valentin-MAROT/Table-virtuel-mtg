@@ -84,6 +84,8 @@ export type Event =
   | { type: 'ARROWS_ADDED'; arrows: Arrow[] }
   | { type: 'ARROWS_REMOVED'; ids: ObjectId[] }
   | { type: 'GAME_STARTED'; startingSeat: SeatId; snapshotIds: Record<SeatId, string> }
+  /** L'hôte a changé le mode de la table, au salon (`SET_MODE`). */
+  | { type: 'MODE_CHANGED'; mode: GameMode }
   /**
    * `team` n'existe qu'en Treachery, où l'on gagne par équipe : il dit laquelle,
    * et `winners` en liste les sièges encore assis. Absent partout ailleurs, et

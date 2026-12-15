@@ -327,6 +327,14 @@ export const GAME_MODES = ['COMMANDER', 'DUEL', 'DRAFT', 'TREACHERY'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
 /**
+ * Les modes qu'on peut choisir — à la création comme au salon. `DRAFT` reste
+ * dans `GAME_MODES` pour relire les tables anciennes, mais il n'est offert nulle
+ * part.
+ */
+export const OFFERED_MODES = ['COMMANDER', 'DUEL', 'TREACHERY'] as const satisfies readonly GameMode[];
+export type OfferedMode = (typeof OFFERED_MODES)[number];
+
+/**
  * Mulligan londonien : combien de cartes remettre sous la bibliothèque après
  * le `mulligans`-ième mulligan, une fois la main gardée.
  *

@@ -296,6 +296,16 @@ export const fr = {
   'table.returnTo': 'Revenir à la table',
   'table.leave': 'Quitter la table',
   'table.close': 'Clore la table',
+  /* Le bandeau du salon, une fois assis. L'hôte seul choisit le mode et lance. */
+  'lobby.mode': 'Mode',
+  'lobby.modeHostOnly': 'Seul l’hôte choisit le mode.',
+  'lobby.modeTooMany': '{mode} se joue à {cap} au plus : libérez des places d’abord.',
+  'lobby.waitingDecks': 'En attente du deck de : {names}.',
+  'lobby.readyHost': 'Tout le monde a son deck.',
+  'lobby.readyGuest': 'Tout le monde a son deck. {name}, l’hôte, lancera la partie.',
+  'lobby.readyGuestNoName': 'Tout le monde a son deck. L’hôte lancera la partie.',
+  'lobby.myDeck': 'Mon deck',
+  'lobby.start': 'Lancer la partie',
   'table.leaveFailed': 'Départ impossible.',
   'table.closeFailed': 'Clôture impossible.',
   /* Les confirmations de « Mes tables » nomment la table : on en a plusieurs sous
