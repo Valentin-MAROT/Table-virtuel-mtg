@@ -721,6 +721,25 @@ export const fr = {
   'zoneMenu.exileHowMany': 'Exiler combien de cartes ?',
   'zoneMenu.exileTopFaceDown': 'Exiler le dessus, face cachée',
   'zoneMenu.exileFaceDownHowMany': 'Exiler combien de cartes, face cachée ?',
+  'zoneMenu.exileForOther': 'Exiler le dessus pour un joueur…',
+  'zoneMenu.takeTopFaceDown': 'Exiler son dessus pour moi, face cachée',
+  'zoneMenu.takeTopFaceUp': 'Exiler son dessus pour moi, face visible',
+  'zoneMenu.takeTopChoose': 'Exiler son dessus pour moi…',
+  'zoneMenu.takeHowMany': 'Exiler combien de cartes pour vous ?',
+  'zoneMenu.peekTheirTop': 'Regarder son dessus',
+  'zoneMenu.searchTheirLibrary': 'Fouiller sa bibliothèque',
+  'exileFor.title': 'Exiler le dessus pour un joueur',
+  'exileFor.description':
+    "La carte part dans l'exil de ce joueur : il la contrôle et peut la jouer. Face cachée, lui seul la voit — vous non plus.",
+  'exileFor.titleTake': 'Exiler le dessus de la bibliothèque de {name}',
+  'exileFor.descriptionTake':
+    'La carte part dans votre exil : vous la contrôlez et pouvez la jouer. Face cachée, vous seul la voyez, pas {name}. Le geste est écrit au journal.',
+  'exileFor.player': 'Pour qui',
+  'exileFor.face': 'Face',
+  'exileFor.faceDown': 'Face cachée',
+  'exileFor.faceUp': 'Face visible',
+  'exileFor.count': 'Nombre de cartes',
+  'exileFor.submit': 'Exiler',
   'zoneMenu.searchLibrary': 'Chercher dans la bibliothèque',
   'zoneMenu.revealTopX': 'Révéler le dessus (X cartes)',
   'zoneMenu.revealHowMany': 'Révéler combien de cartes du dessus ?',
@@ -857,6 +876,9 @@ export const fr = {
   'consult.bucketGraveyardHint': 'Met au cimetière (Entomb, etc.)',
   'consult.bucketExile': 'En exil',
   'consult.bucketExileHint': 'Exile la carte',
+  'consult.exileFaceDown': 'Exiler face cachée',
+  'consult.foreignNote':
+    'Bibliothèque de {name} : ce que vous exilez ou mettez en jeu vient chez vous, le cimetière est le sien.',
   'consult.bucketBottom': 'Au dessous (fond)',
   'consult.bucketBottomShort': 'Dessous',
   'consult.bucketBottomHint': 'Renvoie au fond de la bibliothèque',
@@ -987,7 +1009,8 @@ export const fr = {
   'zonePanel.peekLabel': 'Nombre de cartes à regarder',
   'zonePanel.peekButton': 'Regarder le dessus…',
   'zonePanel.libraryOthers':
-    'Seul son propriétaire peut consulter cette bibliothèque, et il ne peut pas le faire discrètement.',
+    "Vous n'y faites que ce qu'une carte vous fait faire : exiler son dessus pour vous (Gonti), en regarder le dessus (Thief of Sanity), la fouiller (Praetor's Grasp). Chaque geste est écrit au journal.",
+  'zonePanel.peekTheirTitle': 'Regarder le dessus de la bibliothèque de {name}',
 
   // — Siège et piles ————————————————————————————————————————
   'seat.disconnected': 'déconnecté',

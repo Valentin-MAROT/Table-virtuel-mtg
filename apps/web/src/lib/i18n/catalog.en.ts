@@ -635,6 +635,25 @@ export const en = defineTranslation({
   'zoneMenu.exileHowMany': 'Exile how many cards?',
   'zoneMenu.exileTopFaceDown': 'Exile the top, face down',
   'zoneMenu.exileFaceDownHowMany': 'Exile how many cards, face down?',
+  'zoneMenu.exileForOther': 'Exile the top for a player…',
+  'zoneMenu.takeTopFaceDown': 'Exile their top for me, face down',
+  'zoneMenu.takeTopFaceUp': 'Exile their top for me, face up',
+  'zoneMenu.takeTopChoose': 'Exile their top for me…',
+  'zoneMenu.takeHowMany': 'Exile how many cards for you?',
+  'zoneMenu.peekTheirTop': 'Look at their top',
+  'zoneMenu.searchTheirLibrary': 'Search their library',
+  'exileFor.title': 'Exile the top for a player',
+  'exileFor.description':
+    "The card goes to that player's exile: they control it and may play it. Face down, only they can see it — not you either.",
+  'exileFor.titleTake': "Exile the top of {name}'s library",
+  'exileFor.descriptionTake':
+    'The card goes to your exile: you control it and may play it. Face down, only you can see it, not {name}. The action is written to the log.',
+  'exileFor.player': 'For whom',
+  'exileFor.face': 'Face',
+  'exileFor.faceDown': 'Face down',
+  'exileFor.faceUp': 'Face up',
+  'exileFor.count': 'Number of cards',
+  'exileFor.submit': 'Exile',
   'zoneMenu.searchLibrary': 'Search the library',
   'zoneMenu.revealTopX': 'Reveal the top (X cards)',
   'zoneMenu.revealHowMany': 'Reveal how many cards from the top?',
@@ -768,6 +787,9 @@ export const en = defineTranslation({
   'consult.bucketGraveyardHint': 'Puts into the graveyard (Entomb, etc.)',
   'consult.bucketExile': 'In exile',
   'consult.bucketExileHint': 'Exiles the card',
+  'consult.exileFaceDown': 'Exile face down',
+  'consult.foreignNote':
+    "{name}'s library: what you exile or put onto the battlefield comes to you, the graveyard is theirs.",
   'consult.bucketBottom': 'At the bottom',
   'consult.bucketBottomShort': 'Bottom',
   'consult.bucketBottomHint': 'Sends back to the bottom of the library',
@@ -897,7 +919,8 @@ export const en = defineTranslation({
   'zonePanel.peekLabel': 'Number of cards to look at',
   'zonePanel.peekButton': 'Look at the top…',
   'zonePanel.libraryOthers':
-    'Only its owner can look at this library, and they cannot do it discreetly.',
+    "You only do here what a card tells you to: exile their top for you (Gonti), look at their top (Thief of Sanity), search it (Praetor's Grasp). Every action is written to the log.",
+  'zonePanel.peekTheirTitle': "Look at the top of {name}'s library",
 
   // — Siège et piles ————————————————————————————————————————
   'seat.disconnected': 'disconnected',

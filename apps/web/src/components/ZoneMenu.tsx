@@ -1,8 +1,11 @@
 /**
  * Menu contextuel d'une pile : bibliothèque, cimetière, exil.
  *
- * Sur sa propre bibliothèque on peut fouiller, meuler, exiler du dessus ; sur
- * celle d'un adversaire, rien — c'est une zone dont on ne connaît que le compte.
+ * Sur sa propre bibliothèque on peut fouiller, meuler, exiler du dessus. Sur
+ * celle d'un adversaire, seulement ce que des cartes font faire chez un autre :
+ * exiler son dessus pour soi (*Gonti, Night Minister*, *Etali*), en regarder
+ * le dessus (*Thief of Sanity*), la fouiller (*Praetor's Grasp*). Chacun de ces
+ * gestes est écrit au journal.
  *
  * **Une action, une ligne.** Les gestes qui portent un nombre — piocher, scry,
  * surveil, regarder, meuler, exiler — se faisaient à un exemplaire dans
@@ -22,6 +25,7 @@ import { useGame } from '../store/game.js';
 import { useMenuPlacement } from '../lib/menu.js';
 import { askNumber, openDialog } from './Dialog.js';
 import { mulliganWithConfirm } from '../lib/mulligan.js';
+import { askGiveTop, askTakeTop } from '../lib/exileFor.js';
 import { useT } from '../lib/i18n/index.js';
 
 /**
@@ -204,6 +208,14 @@ export function ZoneMenu({
           run: (n) => send({ type: 'EXILE_TOP', count: n, faceDown: true }),
         },
       },
+      ...(seats.some((seat) => seat.id !== mySeat)
+        ? [
+            {
+              label: t('zoneMenu.exileForOther'),
+              run: () => askGiveTop(send, t, seats.filter((seat) => seat.id !== mySeat)),
+            },
+          ]
+        : []),
       {
         label: t('zoneMenu.searchLibrary'),
         separatorBefore: true,
@@ -233,6 +245,45 @@ export function ZoneMenu({
       { label: t('toolbar.mulligan'), run: () => void mulliganWithConfirm(send) },
       { label: t('toolbar.freeMulligan'), run: () => void mulliganWithConfirm(send, true) },
     );
+  } else if (zone.kind === 'LIBRARY') {
+    const victim = seats.find((seat) => seat.id === zone.seat);
+    if (victim && mySeat) {
+      entries.push(
+        {
+          label: t('zoneMenu.takeTopFaceDown'),
+          run: () => send({ type: 'EXILE_TOP', count: 1, faceDown: true, library: zone.seat }),
+          more: {
+            question: t('zoneMenu.takeHowMany'),
+            initial: 2,
+            run: (n) => send({ type: 'EXILE_TOP', count: n, faceDown: true, library: zone.seat }),
+          },
+        },
+        {
+          label: t('zoneMenu.takeTopFaceUp'),
+          run: () => send({ type: 'EXILE_TOP', count: 1, library: zone.seat }),
+          more: {
+            question: t('zoneMenu.takeHowMany'),
+            initial: 2,
+            run: (n) => send({ type: 'EXILE_TOP', count: n, library: zone.seat }),
+          },
+        },
+        { label: t('zoneMenu.takeTopChoose'), run: () => askTakeTop(send, t, victim) },
+        {
+          label: t('zoneMenu.peekTheirTop'),
+          separatorBefore: true,
+          run: () => send({ type: 'LOOK', zone, count: 1, mode: 'PEEK' }),
+          more: {
+            question: t('zoneMenu.peekHowMany'),
+            initial: 3,
+            run: (n) => send({ type: 'LOOK', zone, count: n, mode: 'PEEK' }),
+          },
+        },
+        {
+          label: t('zoneMenu.searchTheirLibrary'),
+          run: () => send({ type: 'LOOK', zone, count: 'ALL', mode: 'SEARCH' }),
+        },
+      );
+    }
   } else if (zone.kind === 'COMMAND') {
     entries.push({
       label: t('zoneMenu.openInZonePanel'),

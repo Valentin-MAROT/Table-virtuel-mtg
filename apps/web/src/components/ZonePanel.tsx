@@ -41,6 +41,7 @@ import { localizedCard, localizedCardName, useLocalizationTick } from '../lib/ca
 import { useLanguage } from '../store/prefs.js';
 import { startCardDrag } from './DragLayer.js';
 import { askNumber, foldForSearch } from './Dialog.js';
+import { askGiveTop, askTakeTop } from '../lib/exileFor.js';
 import { keywordSearchTerms, useT, type BoundT, type CatalogKey } from '../lib/i18n/index.js';
 
 const TABS = [
@@ -695,7 +696,13 @@ export function ZonePanel({
 function LibraryTab({ count, mine, seat }: { count: number; mine: boolean; seat: string }): React.ReactElement {
   const t = useT();
   const send = useGame((s) => s.send);
+  const seats = useGame((s) => s.seats);
+  const mySeat = useGame((s) => s.mySeat);
   const zone: ZoneRef = { seat, kind: 'LIBRARY' };
+  const owner = seats.find((s) => s.id === seat);
+  const others = seats.filter((s) => s.id !== mySeat);
+  const secondary =
+    'flex items-center justify-center gap-2 w-full rounded-lg border border-edge/90 bg-slate-800/80 px-3 py-2 text-sm text-slate-200 hover:border-slate-500 hover:bg-slate-700/80 transition-all';
 
   return (
     <div className="flex-1 space-y-3 p-3 text-sm">
@@ -743,9 +750,63 @@ function LibraryTab({ count, mine, seat }: { count: number; mine: boolean; seat:
             <span>🔀</span>
             <span>{t('common.shuffle')}</span>
           </button>
+          {others.length > 0 && (
+            <button
+              className={secondary}
+              data-test="library-give-top"
+              onClick={() => askGiveTop(send, t, others)}
+              type="button"
+            >
+              {t('zoneMenu.exileForOther')}
+            </button>
+          )}
         </>
       ) : (
-        <p className="text-xs text-slate-500">{t('zonePanel.libraryOthers')}</p>
+        /*
+         * La bibliothèque d'un autre : ce que des cartes font faire chez lui
+         * (*Gonti*, *Thief of Sanity*, *Praetor's Grasp*), le même que dans le
+         * menu de la pile, ici sans clic droit.
+         */
+        <>
+          <p className="text-xs text-slate-400 leading-relaxed">{t('zonePanel.libraryOthers')}</p>
+          {owner && mySeat && (
+            <>
+              <button
+                className={secondary}
+                data-test="library-take-top"
+                onClick={() => askTakeTop(send, t, owner)}
+                type="button"
+              >
+                {t('zoneMenu.takeTopChoose')}
+              </button>
+              <button
+                className={secondary}
+                data-test="library-peek-their-top"
+                onClick={() => {
+                  void askNumber({
+                    title: t('zonePanel.peekTheirTitle', { name: owner.displayName }),
+                    label: t('zonePanel.peekLabel'),
+                    initial: 3,
+                    quick: [1, 2, 3, 4, 5],
+                  }).then((n) => {
+                    if (n) send({ type: 'LOOK', zone, count: n, mode: 'PEEK' });
+                  });
+                }}
+                type="button"
+              >
+                {t('zoneMenu.peekTheirTop')}
+              </button>
+              <button
+                className={secondary}
+                data-test="library-search-theirs"
+                onClick={() => send({ type: 'LOOK', zone, count: 'ALL', mode: 'SEARCH' })}
+                type="button"
+              >
+                {t('zoneMenu.searchTheirLibrary')}
+              </button>
+            </>
+          )}
+        </>
       )}
     </div>
   );

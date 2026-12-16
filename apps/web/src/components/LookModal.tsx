@@ -20,7 +20,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PublicCardView } from '@mtg/shared';
-import { primaryBucket, quickBuckets } from '../lib/lookBuckets.js';
+import { allowedForForeign, primaryBucket, quickBuckets } from '../lib/lookBuckets.js';
 import { useGame } from '../store/game.js';
 import { CardSprite } from './CardSprite.js';
 import { ManaCost } from './ManaCost.js';
@@ -122,6 +122,7 @@ const QUICK_STYLE: Partial<Record<Bucket, string>> = {
   top: 'bg-slate-500 text-white',
   bottom: 'bg-amber-600 text-white',
   graveyard: 'bg-rose-700 text-white',
+  exile: 'bg-purple-700 text-white',
   hand: 'bg-sky-600 text-white',
   battlefield: 'bg-emerald-600 text-white',
 };
@@ -131,6 +132,7 @@ const quickLabel = (t: BoundT, bucket: Bucket): string =>
     top: t('consult.quickTop'),
     bottom: t('consult.quickBottom'),
     graveyard: t('consult.quickGraveyard'),
+    exile: t('zone.exile'),
     hand: t('consult.bucketHandShort'),
     battlefield: t('consult.bucketBattlefieldShort'),
   })[bucket as 'top'] ?? bucket;
@@ -164,6 +166,8 @@ export function LookModal(): React.ReactElement | null {
   const send = useGame((s) => s.send);
   const hoverPreview = useGame((s) => s.hoverPreview);
   const started = useGame((s) => s.room?.status === 'PLAYING');
+  const mySeat = useGame((s) => s.mySeat);
+  const seats = useGame((s) => s.seats);
   const t = useT();
   const language = useLanguage();
   // Le panneau d'inspection lit le cache de façon synchrone : sans ce tic, la
@@ -195,7 +199,22 @@ export function LookModal(): React.ReactElement | null {
    * les boutons de la fenêtre et Échap concluent la consultation.
    */
   const [hidden, setHidden] = useState(false);
+  /**
+   * Exiler face cachée ce qui part en exil. Porte sur toute la colonne
+   * « exil », comme `exileFaceDown` dans `RESOLVE_LOOK`. Coché d'office dans la
+   * bibliothèque d'un autre : *Thief of Sanity*, *Gonti*, *Praetor's Grasp*
+   * exilent tous face cachée.
+   */
+  const [exileFaceDown, setExileFaceDown] = useState(false);
   const filterRef = useRef<HTMLInputElement>(null);
+  /**
+   * La consultation porte sur la bibliothèque d'un autre. Le protocole ne
+   * transmet pas la zone avec le résultat ; les cartes, elles, disent à qui
+   * elles appartiennent.
+   */
+  const foreignOwner = pending?.cards[0] && pending.cards[0].owner !== mySeat ? pending.cards[0].owner : null;
+  const foreign = foreignOwner !== null;
+  const foreignName = seats.find((seat) => seat.id === foreignOwner)?.displayName ?? '';
 
   useEffect(() => {
     return () => {
@@ -226,6 +245,7 @@ export function LookModal(): React.ReactElement | null {
     setActiveMenuCardId(null);
     setSort(pending.mode === 'SEARCH' ? 'nom' : 'recu');
     setHidden(false);
+    setExileFaceDown(foreign);
     filterRef.current?.focus();
   }, [pending?.lookId, hoverPreview]);
 
@@ -265,12 +285,12 @@ export function LookModal(): React.ReactElement | null {
       if (target?.closest('input, textarea, select')) return;
       event.preventDefault();
       event.stopPropagation();
-      const to: Bucket = event.key === 'ArrowDown' ? primaryBucket(mode) : 'top';
+      const to: Bucket = event.key === 'ArrowDown' ? primaryBucket(mode, foreign) : 'top';
       setBuckets((current) => ({ ...current, [hoveredId]: to }));
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [pending, hidden, hoveredId]);
+  }, [pending, hidden, hoveredId, foreign]);
 
   // Dès qu'un menu ou un panneau d'inspection est ouvert, dissiper immédiatement la preview
   useEffect(() => {
@@ -369,9 +389,11 @@ export function LookModal(): React.ReactElement | null {
 
   if (!pending) return null;
 
-  const offered = bucketDefs(t).filter((b) => !b.beforeGameOnly || started === false);
-  const quick = quickBuckets(pending.mode);
-  const primary = primaryBucket(pending.mode);
+  const offered = bucketDefs(t).filter(
+    (b) => (!b.beforeGameOnly || started === false) && (!foreign || allowedForForeign(b.key)),
+  );
+  const quick = quickBuckets(pending.mode, foreign);
+  const primary = primaryBucket(pending.mode, foreign);
   const isLibraryChoice = pending.mode === 'SCRY' || pending.mode === 'SURVEIL' || pending.mode === 'PEEK';
 
   const title = isReveal
@@ -457,6 +479,7 @@ export function LookModal(): React.ReactElement | null {
       toExile: idsIn('exile'),
       toBattlefield: idsIn('battlefield'),
       toSideboard: idsIn('sideboard'),
+      ...(idsIn('exile').length > 0 && exileFaceDown ? { exileFaceDown: true } : {}),
       shuffleAfter,
     });
   }
@@ -520,17 +543,25 @@ export function LookModal(): React.ReactElement | null {
                     {t('card.count', { count: cards.length })}
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">
-                  {isReveal
-                    ? t('consult.subtitleReveal')
-                    : pending.mode === 'SCRY'
-                      ? t('consult.subtitleScry')
-                      : pending.mode === 'SURVEIL'
-                        ? t('consult.subtitleSurveil')
-                        : pending.mode === 'PEEK'
-                          ? t('consult.subtitlePeek')
-                          : t('consult.subtitleLook')}
-                </p>
+                {/* Chez un autre, la note remplace le sous-titre : « ou en main » y serait faux. */}
+                {!foreign && (
+                  <p className="text-xs text-slate-400">
+                    {isReveal
+                      ? t('consult.subtitleReveal')
+                      : pending.mode === 'SCRY'
+                        ? t('consult.subtitleScry')
+                        : pending.mode === 'SURVEIL'
+                          ? t('consult.subtitleSurveil')
+                          : pending.mode === 'PEEK'
+                            ? t('consult.subtitlePeek')
+                            : t('consult.subtitleLook')}
+                  </p>
+                )}
+                {foreign && (
+                  <p className="text-xs font-medium text-purple-200" data-test="look-foreign">
+                    {t('consult.foreignNote', { name: foreignName })}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -959,6 +990,18 @@ export function LookModal(): React.ReactElement | null {
               <span className="rounded-full bg-purple-950/90 text-purple-200 border border-purple-600/50 px-2.5 py-0.5 font-semibold">
                 {t('consult.sumExile', { count: exCount })}
               </span>
+            )}
+            {exCount > 0 && (
+              <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-purple-600/50 px-2.5 py-0.5 text-purple-200">
+                <input
+                  checked={exileFaceDown}
+                  className="accent-purple-500"
+                  data-test="look-exile-facedown"
+                  onChange={(event) => setExileFaceDown(event.target.checked)}
+                  type="checkbox"
+                />
+                {t('consult.exileFaceDown')}
+              </label>
             )}
             {botCount > 0 && (
               <span className="rounded-full bg-amber-950/90 text-amber-200 border border-amber-600/50 px-2.5 py-0.5 font-semibold">

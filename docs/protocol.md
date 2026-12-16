@@ -458,7 +458,7 @@ Zone par zone, et c'est délibéré :
 | `HAND` | ajout du propriétaire (+ destinataires d'une main révélée) ; aucun retrait |
 | `SIDEBOARD`, `FACEDOWN_TEMP` | ajout du propriétaire ; aucun retrait |
 | `BATTLEFIELD`, `GRAVEYARD`, `EXILE`, `COMMAND`, `STACK_NOTE` face visible | ajout de tous les sièges |
-| idem **face cachée** (y compris exil face cachée depuis la main) | ajout du propriétaire ; **aucun retrait** |
+| idem **face cachée** (y compris exil face cachée depuis la main) | ajout du **siège qui reçoit la carte** (son contrôleur) ; **aucun retrait** |
 | `TURN_FACE_DOWN` | ajout du propriétaire et de l'auteur ; aucun retrait |
 
 Poser une carte **face cachée** ne la reprend donc à personne. C'est exactement la
@@ -467,6 +467,15 @@ retournée — et c'est le cœur de la règle, pas un effet de bord. Corollaire 
 `TURN_FACE_DOWN` sur un permanent que la table a déjà vu face visible ne cache
 plus rien à personne. La monotonie n'ajoute jamais à ce qui fuit : une carte que
 personne n'a vue, jouée face cachée, reste secrète.
+
+**Face cachée, c'est le siège d'arrivée qui apprend, pas le propriétaire.** Les
+deux se confondent tant qu'une carte reste chez son propriétaire ; ils divergent
+quand on exile **pour un autre** (`EXILE_TOP { library, forSeat }`, §6.4) : la
+carte du dessus de la bibliothèque de Bob, exilée face cachée chez Alice par
+*Gonti, Night Minister*, est connue d'Alice — qui la contrôle et peut la jouer —
+et reste secrète pour Bob, qui ne l'a jamais vue. C'est aussi la règle 708.5 :
+on regarde les permanents face cachée qu'on **contrôle**. Un propriétaire qui
+avait déjà vu la carte la garde en mémoire, par la monotonie ci-dessus.
 
 Deux droits **continus** échappent à cette croissance sans la contredire :
 `REVEAL_HAND` et `REVEAL_TOP` se reprennent (`UNREVEAL_HAND`, `REVEAL_TOP` à
@@ -755,7 +764,7 @@ interface SetRotation{ type: 'SET_ROTATION'; cardId: ObjectId; rotation: 0|90|18
 interface FlipFace   { type: 'FLIP_FACE'; cardId: ObjectId; }         // DFC / transform
 interface TurnFaceDown { type: 'TURN_FACE_DOWN'; cardId: ObjectId; }
 interface TurnFaceUp   { type: 'TURN_FACE_UP'; cardId: ObjectId; }
-interface PeekFaceDown { type: 'PEEK_FACE_DOWN'; cardId: ObjectId; }  // propriétaire ; journalisé
+interface PeekFaceDown { type: 'PEEK_FACE_DOWN'; cardId: ObjectId; }  // contrôleur ; journalisé
 /** Change l'impression d'une carte sans changer son identité de jeu. */
 interface SetPrinting { type: 'SET_PRINTING'; cardId: ObjectId; scryfallId: string; isFoil?: boolean; }
 
@@ -797,7 +806,10 @@ survit jamais à la disparition de sa cible, ni hors du champ de bataille — c'
 d'ailleurs pourquoi `ATTACH` exige que la source *et* la cible soient des
 permanents du champ de bataille.
 `PEEK_FACE_DOWN` est journalisé publiquement (« seat_2 regarde une carte face cachée »)
-sans révéler la carte : contrepartie sociale de l'information cachée.
+sans révéler la carte : contrepartie sociale de l'information cachée. Il est
+réservé au **contrôleur** (708.5), et non au propriétaire : la carte de Bob
+exilée face cachée chez Alice (§6.4, exil pour un autre) est à Alice de
+regarder, et un regard de Bob lui apprendrait ce qu'elle lui cache.
 
 Repositionner une carte **dans la zone où elle se trouve déjà** produit bien un
 `CARD_MOVED`, mais **aucune ligne de journal** : c'est du rangement, pas un déplacement,
@@ -915,7 +927,11 @@ interface Draw       { type: 'DRAW'; count: number; }                 // son si�
 interface Mulligan   { type: 'MULLIGAN'; keep?: number; }             // Londres : pioche 7, remet `keep` cartes dessous
 
 interface Mill          { type: 'MILL'; count: number; }                            // dessus → son cimetière
-interface ExileTop      { type: 'EXILE_TOP'; count: number; faceDown?: boolean; }   // dessus → son exil
+interface ExileTop {                                                                // dessus → un exil
+  type: 'EXILE_TOP'; count: number; faceDown?: boolean;
+  library?: SeatId;   // bibliothèque prise (défaut : la sienne)
+  forSeat?: SeatId;   // exil d'arrivée, et contrôleur de la carte (défaut : soi)
+}
 interface RandomDiscard { type: 'RANDOM_DISCARD'; count: number; }                  // tirage serveur
 interface Scoop         { type: 'SCOOP'; }                                          // tout ranger et mélanger
 
@@ -960,9 +976,39 @@ puis de la ranger, deux gestes pour un. `exileFaceDown` ne porte que sur
 la zone (§3).
 
 `MILL` et `EXILE_TOP` prennent des cartes du **dessus** de sa propre
-bibliothèque ; `RANDOM_DISCARD` tire dans sa main, et **le tirage est fait par le
+bibliothèque — sauf l'exil pour un autre, ci-dessous ; `RANDOM_DISCARD` tire dans sa main, et **le tirage est fait par le
 serveur** : le client ne choisit pas sa défausse et ne connaît pas la carte avant
 les autres (§6.7, l'aléa est serveur uniquement).
+
+#### Chez un autre : exiler pour lui, regarder sa bibliothèque
+
+Des cartes font agir un joueur sur la bibliothèque d'un autre : *Gonti, Night
+Minister* et *Etali* exilent son dessus pour qu'on le joue, *Thief of Sanity* et
+*Gonti, Lord of Luxury* en regardent le dessus, *Praetor's Grasp* et *Bribery*
+la fouillent. La table libre ne lit aucune de ces cartes ; elle ouvre les gestes,
+et chacun s'écrit au journal en nommant les deux sièges.
+
+**`EXILE_TOP { library, forSeat }`.** La carte quitte la bibliothèque de
+`library` et arrive dans l'exil de `forSeat`, qui en devient le **contrôleur**
+(`relocate` donne le contrôle au siège de la zone) : c'est lui qui peut la
+jouer, et face cachée lui seul la connaît (§5.2). Le propriétaire ne change
+pas — c'est chez lui que la carte retournera. Deux gestes seulement sont admis,
+ceux d'une vraie table : prendre le dessus d'un autre **pour soi**, ou exiler le
+sien **pour un autre**. Prendre chez l'un pour un troisième ne correspond à
+aucune carte et viderait un deck au profit d'un tiers : `ERR_NOT_YOURS`. Un
+siège inconnu : `ERR_NOT_SEATED`. Une bibliothèque en consultation :
+`ERR_LOOK_PENDING`.
+
+**`LOOK` sur la bibliothèque d'un autre** n'est ouvert qu'en `PEEK` et
+`SEARCH` — un regard ou une surveillance décident de l'ordre de sa **propre**
+bibliothèque, une révélation publique se fait par son propriétaire. Le verrou
+de zone s'applique comme ailleurs : pendant qu'Alice regarde, Bob ne pioche ni
+ne consulte, et deux consultations ne portent jamais sur la même zone. À la
+résolution, `toExile` et `toBattlefield` vont **chez qui regarde**, `toGraveyard`
+chez le **propriétaire** ; `toHand` et `toSideboard` sont refusés
+(`ERR_BAD_ZONE`), ce sont des zones cachées du propriétaire. Si le propriétaire
+quitte la table pendant la consultation, elle est close et le regardeur reçoit
+un `LOOK_RESOLVED`.
 
 `SEARCH` sur sa propre bibliothèque envoie la liste **complète, mélangée côté serveur**,
 pour ne pas révéler l'ordre réel au propriétaire lui-même — sinon chercher reviendrait à
@@ -1905,3 +1951,4 @@ pas, la carte reste lisible par son texte.
 | 3 | 2026-09-15 | Durcissement : `CARD_HIDDEN` à l'entrée en bibliothèque (§2.1), gardes de `MOVE_CARDS` et d'`ATTACH` (§6.1), `copyOf` restreint au champ de bataille (§6.3), verrou de zone et `sortIndex` brassé des `LOOK` (§6.4), `REVEAL_HAND` comme droit de zone (§6.5), `START_GAME` et `SIT_DOWN` durcis (§6.8), cas de bascule du delta et snapshot sans siège (§8.1), fermeture de l'annulation (§9), critères §12.6 et §12.7 |
 | 13 | 2026-11-11 | **Mode Treachery** (§15) : identités secrètes distribuées au lancement, intent `UNVEIL`, events `TREACHERY_SETUP` et `IDENTITY_SHOWN`, champs facultatifs `Snapshot.treachery` et `GAME_ENDED.team`, victoire par équipe. Plafond de sièges porté par le mode (§11) : quatre, huit en Treachery. `PROTOCOL_VERSION` inchangé — rien de tout cela n'existe hors d'une table Treachery (`core.ts`). |
 | 14 | 2026-11-28 | **Reprise après redémarrage du serveur** (§8.1) : sauvegarde de l'état de chaque room, relecture au premier `hello`, saut de `seq` à la relecture pour qu'aucun client ne reçoive un delta d'une suite effacée. **Aucun format de message ne change : `PROTOCOL_VERSION` reste à 3.** |
+| 15 | 2026-12-16 | **Exiler pour un autre, regarder la bibliothèque d'un autre** (§5.2, §6.1, §6.4) — retour de partie : *Gonti, Night Minister* ne se jouait pas. `EXILE_TOP` gagne `library` et `forSeat` : la carte arrive dans l'exil du bénéficiaire, qui la contrôle ; deux gestes admis, prendre pour soi ou donner le sien. `LOOK` s'ouvre en `PEEK` et `SEARCH` sur la bibliothèque d'un autre, avec verrou de zone ; `RESOLVE_LOOK` y envoie exil et champ chez le regardeur, cimetière chez le propriétaire, et refuse main et réserve. Face cachée, `relocate` ajoute à `knownTo` le **siège d'arrivée** (le contrôleur) au lieu du propriétaire, et `PEEK_FACE_DOWN` passe au contrôleur (708.5) — sans quoi la victime aurait connu, ou pu regarder, la carte que Gonti lui prend. Le départ d'un joueur clôt les consultations de sa bibliothèque. **Champs facultatifs et ajoutés : `PROTOCOL_VERSION` reste à 3** (§11). |

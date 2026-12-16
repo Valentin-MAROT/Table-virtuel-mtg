@@ -591,12 +591,39 @@ export class Room {
 
     // Une consultation laissée ouverte garderait ses cartes verrouillées pour
     // toujours : plus personne ne peut la résoudre.
+    const emissions: Emission[] = [];
     for (const look of [...this.state.pendingLooks.values()]) {
-      if (look.seat !== seatId) continue;
+      if (look.seat !== seatId && look.zone.seat !== seatId) continue;
       this.state.pendingLooks.delete(look.id);
+      /*
+       * Celui qui fouillait la bibliothèque du partant reste à table : sa
+       * fenêtre doit se fermer, sinon il résoudrait une consultation dont les
+       * cartes viennent de quitter la partie avec leur propriétaire.
+       */
+      if (look.seat !== seatId) {
+        emissions.push({
+          audience: { kind: 'ALL' },
+          build: () => ({
+            type: 'LOOK_RESOLVED',
+            lookId: look.id,
+            seat: look.seat,
+            summary: {
+              mode: look.mode,
+              count: look.cardIds.length,
+              toTop: look.cardIds.length,
+              toBottom: 0,
+              toHand: 0,
+              toGraveyard: 0,
+              toExile: 0,
+              toBattlefield: 0,
+              toSideboard: 0,
+              shuffled: false,
+            },
+          }),
+        });
+      }
     }
 
-    const emissions: Emission[] = [];
     const removed: ObjectId[] = [];
     const destroyedTokens: ObjectId[] = [];
     const touchedZones = new Set<string>();

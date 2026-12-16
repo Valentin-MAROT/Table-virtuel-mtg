@@ -320,10 +320,33 @@ export function applyIntentPart2(
     }
 
     case 'LOOK': {
-      requireOwnZone(intent.zone, seatId);
+      /*
+       * **Regarder la bibliothèque d'un autre** : *Gonti, Lord of Luxury* et
+       * *Thief of Sanity* en regardent le dessus, *Praetor's Grasp* et
+       * *Bribery* la fouillent. Seuls ces deux modes-là sont ouverts : un regard
+       * (`SCRY`) ou une surveillance décident de l'ordre de sa **propre**
+       * bibliothèque, et une révélation publique se fait par son propriétaire.
+       */
+      const foreign = intent.zone.seat !== seatId;
+      if (foreign) {
+        if (!state.seats.has(intent.zone.seat)) throw new IntentError('ERR_NOT_SEATED', 'Siège inconnu.');
+        if (intent.zone.kind !== 'LIBRARY' || (intent.mode !== 'PEEK' && intent.mode !== 'SEARCH')) {
+          throw new IntentError(
+            'ERR_NOT_YOURS',
+            "Dans la bibliothèque d'un autre, on ne peut qu'en regarder le dessus ou la fouiller.",
+          );
+        }
+      }
       if ([...state.pendingLooks.values()].some((l) => l.seat === seatId)) {
         throw new IntentError('ERR_LOOK_PENDING', 'Termine d’abord la consultation en cours.');
       }
+      // Deux consultations ne portent jamais sur la même zone : depuis qu'on
+      // regarde chez les autres, le propriétaire et un adversaire pourraient
+      // ouvrir la leur en même temps, et la seconde résolution déplacerait des
+      // cartes que la première croit encore tenir.
+      assertZoneNotLocked(state, intent.zone);
+      const zoneOwner = state.seats.get(intent.zone.seat)?.displayName ?? intent.zone.seat;
+      const whose = foreign ? `la ${zoneLabel(intent.zone)} de ${zoneOwner}` : `sa ${zoneLabel(intent.zone)}`;
 
       const list = getZone(state, intent.zone);
       // Ouvrir une session vide bloquerait toute consultation ultérieure du
@@ -375,13 +398,13 @@ export function applyIntentPart2(
       const startLogText = isReveal
         ? `${who} a révélé les ${ids.length} carte${ids.length > 1 ? 's' : ''} du dessus de sa ${zoneLabel(intent.zone)} : ${revealNames.join(', ')}`
         : intent.mode === 'SEARCH'
-          ? `${who} fouille sa ${zoneLabel(intent.zone)}`
+          ? `${who} fouille ${whose}`
           : // Les mots de la carte, en français : « Regard 2 », « Surveillance 2 ».
             intent.mode === 'SCRY'
             ? `${who} fait un regard de ${ids.length}`
             : intent.mode === 'SURVEIL'
               ? `${who} fait une surveillance de ${ids.length}`
-              : `${who} regarde les ${ids.length} carte${ids.length > 1 ? 's' : ''} du dessus de sa ${zoneLabel(intent.zone)}`;
+              : `${who} regarde les ${ids.length} carte${ids.length > 1 ? 's' : ''} du dessus de ${whose}`;
 
       return {
         emissions: [
@@ -415,10 +438,23 @@ export function applyIntentPart2(
         throw new IntentError('ERR_LOOK_PENDING', 'Consultation inconnue ou déjà close.');
       }
 
+      /*
+       * Bibliothèque d'un autre : l'exil et le champ de bataille sont ceux de
+       * qui regarde — c'est lui qui pourra jouer la carte (*Thief of Sanity*)
+       * ou qui la met en jeu sous son contrôle (*Bribery*) —, le cimetière est
+       * celui du propriétaire, où va toute carte qui y tombe. La main et la
+       * réserve sont des zones cachées de leur propriétaire : y ranger la carte
+       * d'un autre n'a pas de sens, et `relocate` la mettrait dans la sienne.
+       */
+      const owner = look.zone.seat;
+      const foreign = owner !== seatId;
+      if (foreign && ((intent.toHand?.length ?? 0) > 0 || (intent.toSideboard?.length ?? 0) > 0)) {
+        throw new IntentError('ERR_BAD_ZONE', "La carte d'un autre ne va ni dans ta main ni dans ta réserve.");
+      }
       const locked = new Set(look.cardIds);
       const destinations: Array<[ObjectId[], ZoneRef | 'TOP' | 'BOTTOM']> = [
         [intent.toHand ?? [], { seat: seatId, kind: 'HAND' }],
-        [intent.toGraveyard ?? [], { seat: seatId, kind: 'GRAVEYARD' }],
+        [intent.toGraveyard ?? [], { seat: owner, kind: 'GRAVEYARD' }],
         [intent.toExile ?? [], { seat: seatId, kind: 'EXILE' }],
         [intent.toBattlefield ?? [], { seat: seatId, kind: 'BATTLEFIELD' }],
         [intent.toSideboard ?? [], { seat: seatId, kind: 'SIDEBOARD' }],
@@ -548,8 +584,12 @@ export function applyIntentPart2(
         }
       }
 
-      const actionName =
-        look.mode === 'SEARCH'
+      const ownerName = state.seats.get(owner)?.displayName ?? owner;
+      const actionName = foreign
+        ? look.mode === 'SEARCH'
+          ? `sa fouille de la bibliothèque de ${ownerName}`
+          : `sa consultation de la bibliothèque de ${ownerName}`
+        : look.mode === 'SEARCH'
           ? 'sa fouille de bibliothèque'
           : look.mode === 'REVEAL'
             ? 'sa révélation'
@@ -683,9 +723,30 @@ export function applyIntentPart2(
 
     case 'MILL':
     case 'EXILE_TOP': {
-      const library: ZoneRef = { seat: seatId, kind: 'LIBRARY' };
+      /*
+       * **Exiler pour un autre** (*Gonti, Night Minister*, *Thief of Sanity*,
+       * *Etali*). La carte quitte la bibliothèque de `library` et arrive dans
+       * l'exil de `forSeat` : c'est lui qui la contrôle (`relocate` donne le
+       * contrôle au siège de la zone), lui qui peut la jouer, et lui seul qui la
+       * connaît si elle est face cachée — le propriétaire, lui, ne l'a jamais
+       * vue et ne l'apprend pas (`relocate`, branche face cachée).
+       *
+       * Deux gestes seulement, et ce sont ceux d'une vraie table : prendre le
+       * dessus d'un adversaire pour soi, ou exiler le sien pour lui. Exiler la
+       * bibliothèque d'un autre vers l'exil d'un troisième ne correspond à
+       * aucune carte et permettrait de vider un deck pour un tiers.
+       */
+      const owner = intent.type === 'EXILE_TOP' ? (intent.library ?? seatId) : seatId;
+      const beneficiary = intent.type === 'EXILE_TOP' ? (intent.forSeat ?? seatId) : seatId;
+      if (!state.seats.has(owner) || !state.seats.has(beneficiary)) {
+        throw new IntentError('ERR_NOT_SEATED', 'Siège inconnu.');
+      }
+      if (owner !== seatId && beneficiary !== seatId) {
+        throw new IntentError('ERR_NOT_YOURS', "On n'exile la bibliothèque d'un autre que pour soi.");
+      }
+      const library: ZoneRef = { seat: owner, kind: 'LIBRARY' };
       const target: ZoneRef = {
-        seat: seatId,
+        seat: beneficiary,
         kind: intent.type === 'MILL' ? 'GRAVEYARD' : 'EXILE',
       };
       assertZoneNotLocked(state, library);
@@ -715,21 +776,33 @@ export function applyIntentPart2(
       // face cachée, lui, retombe sur le compte — `namedBatch` refuse de le
       // nommer, sans que ce cas ait à être écrit ici.
       const named = namedBatch(landed, state, target.kind);
-      emissions[0]!.log = named
-        ? {
-            text:
-              intent.type === 'MILL'
-                ? `${who} a meulé ${named.names}`
-                : `${who} a exilé du dessus ${named.names}`,
-            cardIds: named.cardIds,
-          }
-        : {
-            text:
-              intent.type === 'MILL'
-                ? `${who} met ${taken.length} carte(s) de sa bibliothèque au cimetière`
-                : `${who} a exilé ${taken.length} carte(s) du dessus${faceDown ? ' face cachée' : ''}`,
-            cardIds: [],
-          };
+      /*
+       * Pour un autre, la phrase dit les deux sièges : c'est tout ce qui
+       * distingue, au journal, un Gonti d'un exil ordinaire. Le nom de la carte
+       * suit la règle commune — `namedBatch` le tait si elle est face cachée.
+       */
+      const nameOf = (id: SeatId): string => state.seats.get(id)?.displayName ?? id;
+      const crossed = owner !== beneficiary;
+      const whose = owner === seatId ? 'sa bibliothèque' : `la bibliothèque de ${nameOf(owner)}`;
+      const forWhom = beneficiary === seatId ? '' : ` pour ${nameOf(beneficiary)}`;
+      const what = named ? named.names : `${taken.length} carte(s)${faceDown ? ' face cachée' : ''}`;
+      emissions[0]!.log = crossed
+        ? { text: `${who} a exilé ${what} du dessus de ${whose}${forWhom}`, cardIds: named?.cardIds ?? [] }
+        : named
+          ? {
+              text:
+                intent.type === 'MILL'
+                  ? `${who} a meulé ${named.names}`
+                  : `${who} a exilé du dessus ${named.names}`,
+              cardIds: named.cardIds,
+            }
+          : {
+              text:
+                intent.type === 'MILL'
+                  ? `${who} met ${taken.length} carte(s) de sa bibliothèque au cimetière`
+                  : `${who} a exilé ${taken.length} carte(s) du dessus${faceDown ? ' face cachée' : ''}`,
+              cardIds: [],
+            };
       emissions.push(zoneCount(state, library), zoneCount(state, target));
       return { emissions };
     }

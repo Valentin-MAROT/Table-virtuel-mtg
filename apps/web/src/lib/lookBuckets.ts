@@ -17,7 +17,14 @@ export type Bucket = 'top' | 'bottom' | 'hand' | 'graveyard' | 'exile' | 'battle
  * et « Dessous », le geste même du scry, dormait dans le menu « … ». Chaque
  * mode montre donc ses vraies destinations ; les autres restent dans le menu.
  */
-export function quickBuckets(mode: LookMode | undefined): Bucket[] {
+export function quickBuckets(mode: LookMode | undefined, foreign = false): Bucket[] {
+  /*
+   * **La bibliothèque d'un autre** (*Thief of Sanity*, *Praetor's Grasp*) : la
+   * carte retenue part dans **son** exil à soi, pour être jouée — la main est
+   * celle du propriétaire et le serveur la refuse. Le reste repart dessous ou
+   * dessus ; une fouille peut aussi mettre en jeu chez soi (*Bribery*).
+   */
+  if (foreign) return mode === 'SEARCH' ? ['exile', 'battlefield'] : ['top', 'bottom', 'exile'];
   switch (mode) {
     case 'SCRY':
       return ['top', 'bottom'];
@@ -31,9 +38,18 @@ export function quickBuckets(mode: LookMode | undefined): Bucket[] {
 }
 
 /** Le geste principal du mode : double-clic et flèche bas l'appliquent. */
-export function primaryBucket(mode: LookMode | undefined): Bucket {
+export function primaryBucket(mode: LookMode | undefined, foreign = false): Bucket {
   if (mode === 'SCRY' || mode === 'PEEK') return 'bottom';
+  if (foreign) return 'exile';
   if (mode === 'SURVEIL') return 'graveyard';
   return 'hand';
 }
 
+
+/**
+ * Destinations interdites pour la carte d'un autre : la main et la réserve
+ * sont des zones cachées de leur propriétaire (`RESOLVE_LOOK` les refuse).
+ */
+export function allowedForForeign(bucket: Bucket): boolean {
+  return bucket !== 'hand' && bucket !== 'sideboard';
+}

@@ -653,10 +653,22 @@ function relocate(
       const wasFaceDown = obj.faceDown && isPublicZone(from.kind);
       obj.faceDown = opts.faceDown ?? wasFaceDown;
       if (obj.faceDown) {
-        // Face cachée, demandée ou conservée : personne n'apprend rien, et —
-        // monotonie — personne n'oublie. Le propriétaire s'ajoute : c'est sa
-        // carte, il la voit sous le dos.
-        obj.knownTo.add(obj.owner);
+        /*
+         * Face cachée, demandée ou conservée : personne n'apprend rien, et —
+         * monotonie — personne n'oublie. **Le siège qui la reçoit s'ajoute** :
+         * il en devient le contrôleur (voir plus haut), et c'est au contrôleur
+         * qu'une carte face cachée se laisse regarder (708.5 pour un permanent ;
+         * pour l'exil, c'est le texte de la carte qui exile — « you may look at
+         * and play that card »).
+         *
+         * C'était le propriétaire, et les deux se confondent tant que la carte
+         * reste chez lui. Ils divergent dès qu'on exile **pour un autre**
+         * (*Gonti, Night Minister*) : la carte du dessus de la bibliothèque de
+         * Bob, exilée face cachée chez Alice, doit être connue d'Alice et
+         * rester secrète pour Bob, qui ne l'a jamais vue. Le propriétaire qui
+         * l'avait déjà vue la garde en mémoire : la monotonie suffit.
+         */
+        obj.knownTo.add(to.seat);
       } else {
         for (const s of state.seats.keys()) obj.knownTo.add(s);
       }
@@ -1206,8 +1218,14 @@ function applyIntentCore(
 
     case 'PEEK_FACE_DOWN': {
       const obj = objectOf(state, intent.cardId);
-      if (obj.owner !== seatId) {
-        throw new IntentError('ERR_NOT_YOURS', "Ce n'est pas ta carte.");
+      /*
+       * Le **contrôleur** regarde, pas le propriétaire (708.5). Les deux se
+       * confondaient jusqu'à l'exil pour un autre : la carte de Bob exilée face
+       * cachée chez Alice par *Gonti* est à Alice de regarder, et un regard du
+       * propriétaire lui apprendrait ce que la carte lui cache.
+       */
+      if (obj.controller !== seatId) {
+        throw new IntentError('ERR_NOT_YOURS', "Tu ne contrôles pas cette carte.");
       }
       obj.knownTo.add(seatId);
       // Le regard est annoncé publiquement, sans révéler la carte : c'est la

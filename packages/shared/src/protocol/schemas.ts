@@ -145,7 +145,13 @@ const intentUnion = z.discriminatedUnion('type', [
   z.object({ type: z.literal('DRAW'), count: z.number().int().min(1).max(100) }).strict(),
   z.object({ type: z.literal('MULLIGAN'), keep: z.number().int().min(0).max(7).optional(), free: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('MILL'), count: z.number().int().min(1).max(200) }).strict(),
-  z.object({ type: z.literal('EXILE_TOP'), count: z.number().int().min(1).max(200), faceDown: z.boolean().optional() }).strict(),
+  z.object({
+    type: z.literal('EXILE_TOP'),
+    count: z.number().int().min(1).max(200),
+    faceDown: z.boolean().optional(),
+    library: seatId.optional(),
+    forSeat: seatId.optional(),
+  }).strict(),
   z.object({ type: z.literal('RANDOM_DISCARD'), count: z.number().int().min(1).max(20) }).strict(),
   z.object({ type: z.literal('SCOOP') }).strict(),
   z.object({

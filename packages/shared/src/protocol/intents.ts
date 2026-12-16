@@ -107,8 +107,18 @@ export interface Mulligan {
 
 /** Meule : n cartes du dessus de sa bibliothèque vers son cimetière. */
 export interface Mill { type: 'MILL'; count: number }
-/** Exil depuis le dessus de la bibliothèque, face visible ou cachée. */
-export interface ExileTop { type: 'EXILE_TOP'; count: number; faceDown?: boolean }
+/**
+ * Exil depuis le dessus d'une bibliothèque, face visible ou cachée.
+ *
+ * Par défaut, sa propre bibliothèque vers son propre exil. `library` et
+ * `forSeat` couvrent les cartes qui exilent **pour un autre** (*Gonti, Night
+ * Minister*, *Etali*…) : la carte arrive dans l'exil de `forSeat`, qui la
+ * contrôle et, face cachée, est seul à la connaître — c'est lui qui pourra la
+ * jouer. Deux gestes seulement sont admis : prendre le dessus d'un autre pour
+ * soi (`library` adverse, `forSeat` soi ou absent), ou exiler le sien pour un
+ * autre (`library` soi ou absent, `forSeat` adverse).
+ */
+export interface ExileTop { type: 'EXILE_TOP'; count: number; faceDown?: boolean; library?: SeatId; forSeat?: SeatId }
 /**
  * Défausse au hasard. Le tirage est fait par le serveur : le client ne choisit
  * pas, et ne connaît donc pas la carte avant tout le monde.

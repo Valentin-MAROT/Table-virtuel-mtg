@@ -664,12 +664,25 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
   }, [onClose]);
 
   const seat = mySeat ?? card.owner;
-  const zone = (kind: ZoneKind) => ({ seat: card.owner, kind });
+  /*
+   * **Le champ de bataille et la pile sont ceux de qui joue la carte** ; le
+   * reste — main, bibliothèque, cimetière, exil — est celui du propriétaire,
+   * où une carte retourne toujours.
+   *
+   * Tout visait le propriétaire, et cela revenait au même tant qu'on ne
+   * touchait que ses propres cartes. Plus depuis l'exil pour un autre : la
+   * carte de Bob qu'Alice a prise avec *Gonti* et qu'elle joue depuis son exil
+   * arrivait sur le champ de bataille de Bob.
+   */
+  const zone = (kind: ZoneKind) => ({
+    seat: kind === 'BATTLEFIELD' || kind === 'STACK_NOTE' ? seat : card.owner,
+    kind,
+  });
   /**
    * Première place libre du terrain d'accueil, plutôt que le coin (60, 60) où
    * chaque carte jouée se posait sur la précédente.
    */
-  const landing = (): { x: number; y: number } => landingSpots(card.owner, 1)[0]!;
+  const landing = (): { x: number; y: number } => landingSpots(seat, 1)[0]!;
   // Une action groupée s'applique à la sélection si la carte en fait partie.
   const targets = selection.has(card.id) ? [...selection] : [card.id];
   /** Les autres sièges : les destinataires possibles d'une révélation. */
@@ -1399,12 +1412,21 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
   }
 
   if (inZone === 'GRAVEYARD' || inZone === 'EXILE' || inZone === 'COMMAND' || inZone === 'STACK_NOTE') {
+    /*
+     * Une carte exilée face cachée qu'on joue (*Gonti*, prédiction) se joue
+     * face visible : sans `faceDown: false`, `relocate` conserve l'état d'une
+     * zone publique et la poserait cachée sur le champ, à retourner ensuite.
+     */
+    const reveal = inZone === 'EXILE' && facedown ? { faceDown: false } : {};
     entries.push(
-      { label: t('card.toBattlefield'), shortcut: 'P', run: () => move('BATTLEFIELD', landing()) },
+      { label: t('card.toBattlefield'), shortcut: 'P', run: () => move('BATTLEFIELD', { ...landing(), ...reveal }) },
       { label: t('card.toHand'), shortcut: 'H', run: () => move('HAND') },
       { label: t('zone.libraryTop'), shortcut: 'L', run: () => move('LIBRARY', { index: 'TOP' }) },
       { label: t('zone.libraryBottom'), shortcut: 'B', run: () => move('LIBRARY', { index: 'BOTTOM' }) },
     );
+    if (inZone === 'EXILE' && facedown) {
+      entries.push({ label: t('card.toStack'), shortcut: 'S', run: () => move('STACK_NOTE', reveal) });
+    }
     if (inZone !== 'EXILE') entries.push({ label: t('card.exile'), shortcut: 'E', run: () => move('EXILE') });
     if (inZone !== 'GRAVEYARD') entries.push({ label: t('card.toGraveyard'), shortcut: 'G', run: () => move('GRAVEYARD') });
     if (inZone === 'COMMAND') {
@@ -1979,7 +2001,8 @@ export function CardMenu({ card, x, y, onClose, onPickPrinting }: CardMenuProps)
     );
   }
 
-  if (card.faceDown && card.owner === seat) {
+  // Le contrôleur regarde une carte face cachée, comme le serveur l'exige (708.5).
+  if (card.faceDown && card.controller === seat) {
     entries.push({
       label: t('card.peekFaceDown'),
       separatorBefore: true,
